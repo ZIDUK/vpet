@@ -5,7 +5,8 @@ from scripts.sim_services import SimulatorServices
 def test_collection_option_keeps_existing_ids_and_opens_without_migration(tmp_path):
     from core.options import OPTION_BACK, OPTION_PAUSE, OPTION_COLLECTION, OPTION_ORDER, OptionsSession
     assert (OPTION_BACK, OPTION_PAUSE, OPTION_COLLECTION) == (8, 9, 10)
-    assert OPTION_ORDER[-3:] == (9, 10, 8)
+    assert OPTION_ORDER[-2:] == (9, 8)
+    assert OPTION_COLLECTION not in OPTION_ORDER
     services = SimulatorServices(tmp_path)
     pet = Pet()
     assert services.start(pet)

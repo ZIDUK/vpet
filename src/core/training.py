@@ -308,10 +308,32 @@ def batch_commit(pet, stat, reps, save, learn=False):
     summary = batch_apply(pet, stat, reps)
     if summary["reps"] == 0:
         return summary
+    prior = None
+    receipt = None
+    action = None
     if learn or getattr(pet, "_learning", None) is not None:
+        from core.preference_summary import summarize_preference
+        action = training_index_for(stat)
+        prior = summarize_preference(pet.learning, 0, 0)
+        receipt = pet.learning.next_sequence
         reward = max(-100, min(100, summary["ev_added"] * 10 - summary["energy_charged"]))
-        pet.learning.record(pet.learning.next_sequence, 0, 0, training_index_for(stat), reward)
+        pet.learning.record(receipt, 0, 0, action, reward)
     if save(pet):
+        if prior is not None and receipt is not None:
+            from core.preference_reaction import offer_preference_reaction
+            suppressed = bool(
+                getattr(pet, "dead", False) or getattr(pet, "injured", False)
+                or getattr(pet, "cold", False) or pet.species == "egg"
+                or getattr(pet.sleep, "asleep", False) or pet.exploration.away
+            )
+            now_ms = int(getattr(pet, "_mono_ms", 0) or 0) & 0xFFFFFFFF
+            pet._preference_reaction = offer_preference_reaction(
+                prior, 0, 0, action,
+                pet_id=getattr(pet.profile, "pet_id", "") or "sim",
+                receipt=receipt, now_ms=now_ms,
+                committed=True, suppressed=suppressed,
+                current=getattr(pet, "_preference_reaction", None),
+            )
         return summary
     pet.load_from_dict(snapshot)
     raise BatchSaveError("save failed; pet rolled back from in-memory snapshot")

@@ -53,7 +53,8 @@ from core.inventory import (
     use_inventory_item,
 )
 from core.menu import activate_menu_item, next_tdisplay_menu
-from core.motion import MOTION_IDLE, MOTION_SLEEP, PetMotion
+from core.motion import MOTION_DODGE, MOTION_IDLE, MOTION_SLEEP, MOTION_WALK, PetMotion
+from core.preference_reaction import refresh_preference_reaction
 from core.pet import Pet
 from core.options import OptionsSession
 from scripts.sim_renderer import render_frame
@@ -180,7 +181,8 @@ def main():
                     previous = pet.profile.pet_id
                     if command and not collection_session.input(command):
                         collection_session = None
-                        panel_mode = None
+                        panel_mode = "pet_menu"
+                        inventory_index = 0
                     if previous != pet.profile.pet_id:
                         motion = PetMotion(pygame.time.get_ticks() / 1000, **motion_kwargs)
                 elif practice is not None or training is not None:
@@ -206,6 +208,8 @@ def main():
                         inventory_index = (inventory_index + 1) % STATUS_PAGE_COUNT
                     elif panel_mode == "evolution_detail" and profile.name == "tdisplay":
                         inventory_index = next_detail_index(pet, EVOLUTION_REGISTRY, inventory_index)
+                    elif panel_mode == "pet_menu":
+                        inventory_index = (inventory_index + 1) % 3
                     elif panel_mode in ("evolution", "evolution_detail"):
                         inventory_index = (inventory_index + 1) % EVOLUTION_NODE_COUNT
                     elif panel_mode == "explore" and exploration_menu is not None:
@@ -269,6 +273,16 @@ def main():
                             training = TrainingSession(pet, services.save)
                             panel_mode = None
                             practice_keys.add(event.key)
+                    elif panel_mode == "pet_menu":
+                        if inventory_index == 0:
+                            collection_session = CollectionSession(pet, services)
+                            panel_mode = "collection"
+                        elif inventory_index == 1:
+                            panel_mode = "evolution"
+                            inventory_index = evolution_current_stage(pet)
+                        else:
+                            panel_mode = None
+                            menu_index = pedia_index
                     elif panel_mode == "evolution":
                         stage, dark = evolution_tree_node(inventory_index)
                         if not evolution_hidden(stage, dark, evolution_current_stage(pet)):
@@ -311,8 +325,8 @@ def main():
                         panel_mode = "feeding"
                         inventory_index = 0
                     elif menu_index == pedia_index:
-                        panel_mode = "evolution"
-                        inventory_index = evolution_current_stage(pet)
+                        panel_mode = "pet_menu"
+                        inventory_index = 0
                     elif menu_index == options_index:
                         options_session = OptionsSession()
                         panel_mode = "options"
@@ -349,6 +363,12 @@ def main():
                     if panel_mode == "evolution_detail":
                         panel_mode = "evolution"
                         inventory_index %= EVOLUTION_NODE_COUNT
+                    elif panel_mode == "evolution":
+                        panel_mode = "pet_menu"
+                        inventory_index = 1
+                    elif panel_mode == "pet_menu":
+                        panel_mode = None
+                        menu_index = pedia_index
                     elif panel_mode == "explore" and exploration_menu is not None:
                         practice_keys.add(event.key)
                         if not exploration_menu.input("back"):
@@ -466,6 +486,14 @@ def main():
             motion.set_tired(not pet.dead and not pet.injured and not getattr(pet,'cold',False) and
                              pet.sleep.tired(pet.stats['e'], pet.dna[3], minute), now)
         if profile.name == "tdisplay": motion.species = pet.species
+        pet._mono_ms = int(now_ms) & 0xFFFFFFFF
+        action_anim = motion.state not in (MOTION_IDLE, MOTION_WALK, MOTION_DODGE)
+        suppressed = bool(
+            pet.dead or pet.injured or getattr(pet, "cold", False) or pet.species == "egg"
+            or pet.sleep.asleep or pet.exploration.away or action_anim
+        )
+        pet._preference_reaction = refresh_preference_reaction(
+            getattr(pet, "_preference_reaction", None), pet._mono_ms, suppressed)
         if not getattr(pet,'cold',False): motion.update(now)
         sprite_frame = motion.frame
         egg_motion = motion.state
@@ -496,6 +524,7 @@ def main():
             exploration_menu=exploration_menu,
             exploration_now=services.exploration_time(),
             evolution_scale=CARE_TIME_SCALE,
+            battery_level=-1,
         )
         surface = pygame.image.fromstring(frame.tobytes(), frame.size, frame.mode)
         scaled = pygame.transform.scale(surface, window_size)

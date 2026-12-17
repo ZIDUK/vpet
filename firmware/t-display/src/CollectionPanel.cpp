@@ -177,9 +177,13 @@ void CollectionPanel::open() {
 }
 void CollectionPanel::refreshParents(const PetState& pet) {
     parentMask_=0;
+    for (auto& reason:candidateReason_) reason=nullptr;
     for (uint8_t a=0;a<4;++a) for (uint8_t b=a+1;b<4;++b) {
         if (parentA_!=255 && parentA_!=a && parentA_!=b) continue;
-        if (eligible(pet,a,b)) parentMask_|=parentA_==255 ? (1u<<a)|(1u<<b) : 1u<<(parentA_==a?b:a);
+        const uint8_t candidate=parentA_==255?a:(parentA_==a?b:a);
+        const char* reason=nullptr;
+        if (eligible(pet,a,b,&reason)) parentMask_|=parentA_==255 ? (1u<<a)|(1u<<b) : 1u<<candidate;
+        else if (reason && !candidateReason_[candidate]) candidateReason_[candidate]=reason;
         if (failed_) return;
     }
 }
@@ -188,7 +192,7 @@ void CollectionPanel::beginParents(const PetState& pet, uint8_t first) {
     refreshParents(pet);
     if (failed_) return;
     cursor_=0;
-    while (cursor_<4 && !(parentMask_&(1u<<cursor_))) ++cursor_;
+    while (cursor_<4 && !state_.slots[cursor_].occupied) ++cursor_;
 }
 bool CollectionPanel::migrate(PetState& pet, Settings& settings) {
     std::string active, backup; bool present=false;
@@ -229,14 +233,37 @@ bool CollectionPanel::founder(const PetState& pet, const Settings& settings) {
     if (!store_.addFounder(state_,*egg,settings,true)) { error("Fundador no guardado",store_.blocked()); return false; }
     page_=Page::List; cursor_=0; return true;
 }
-bool CollectionPanel::eligible(const PetState& pet, size_t a, size_t b) {
+bool CollectionPanel::eligible(const PetState& pet, size_t a, size_t b, const char** reason) {
+    if (reason) *reason="EMPTY SLOT";
     if (a>=4 || b>=4 || a==b || !state_.slots[a].occupied || !state_.slots[b].occupied) return false;
     std::unique_ptr<PetState> loaded(new (std::nothrow) PetState); Settings ignored;
     if (!loaded) { error("Memoria no disponible",true); return false; }
     if (!store_.readPet(state_,a,*loaded,ignored)) { error("Error al leer padres",true); return false; }
     const auto first=parent(a==state_.active?pet:*loaded,state_.slots[a]);
     if (!store_.readPet(state_,b,*loaded,ignored)) { error("Error al leer padres",true); return false; }
-    return breeding::check_pair(first,parent(b==state_.active?pet:*loaded,state_.slots[b]));
+    const auto second=parent(b==state_.active?pet:*loaded,state_.slots[b]);
+    auto parentBlock=[](const breeding::Parent& p)->const char* {
+        if (!p.adult) return "ADULT STAGE REQUIRED";
+        if (p.dead || p.injured) return "HEALTH >=80; NO INJURY";
+        if (p.health<80) return "HEALTH >=80";
+        if (p.hunger<60) return "SATIETY >=60";
+        if (p.energy<70) return "ENERGY >=70";
+        if (p.happiness<60) return "MOOD >=60";
+        if (p.asleep) return "WAKE VPET";
+        if (p.away) return "RETURN FROM EXPLORE";
+        if (p.paused) return "UNPAUSE VPET";
+        if (p.busy) return "FINISH CURRENT ACTION";
+        if (p.cooldown_remaining!=0) return "BREEDING COOLDOWN";
+        return breeding::detail::valid_parent(p)?nullptr:"INVALID ID / LINE / FAMILY";
+    };
+    const char* blocked=parentBlock(first);
+    if (!blocked) blocked=parentBlock(second);
+    if (!blocked && first.pet_id==second.pet_id) blocked="CHOOSE TWO DIFFERENT VPETS";
+    if (!blocked && first.sex==second.sex) blocked="DIFFERENT SEX REQUIRED";
+    if (!blocked && first.line_id!=second.line_id) blocked="SAME LINE REQUIRED";
+    if (!blocked && !breeding::check_pair(first,second)) blocked="CLOSE RELATIVES CANNOT BREED";
+    if (reason) *reason=blocked;
+    return blocked==nullptr;
 }
 bool CollectionPanel::breed(const PetState& pet, const Settings& settings) {
     if (state_.count()>=4) { error("Cuatro plazas ocupadas"); return false; }
@@ -332,14 +359,21 @@ bool CollectionPanel::input(InputEvent event, PetState& pet, Settings& settings,
     }
     if (page_==Page::Parents) {
         if (event==InputEvent::Next) {
-            do { cursor_=(cursor_+1)%5; } while (cursor_!=4 && !(parentMask_&(1u<<cursor_)));
+            do { cursor_=(cursor_+1)%5; } while (cursor_!=4 &&
+                (!state_.slots[cursor_].occupied || cursor_==parentA_));
+            selectedReason_=parentA_!=255 && cursor_<4 ? candidateReason_[cursor_] : nullptr;
         }
         else if (event==InputEvent::Action) {
             if (cursor_==4) { page_=Page::List; cursor_=0; parentA_=255; }
-            else if (parentMask_&(1u<<cursor_)) {
-                if (parentA_==255) { parentA_=cursor_; refreshParents(pet); }
+            else if (state_.slots[cursor_].occupied) {
+                if (parentA_==255) {
+                    parentA_=cursor_; selectedReason_=nullptr; refreshParents(pet);
+                    do { cursor_=(cursor_+1)%5; } while (cursor_!=4 &&
+                        (!state_.slots[cursor_].occupied || cursor_==parentA_));
+                    selectedReason_=cursor_<4?candidateReason_[cursor_]:nullptr;
+                }
                 else if (eligible(pet,parentA_,cursor_)) { selected_=cursor_; page_=Page::ConfirmBreed; cursor_=0; }
-                else if (!failed_) error("Padres no elegibles");
+                else if (!failed_) selectedReason_=candidateReason_[cursor_]?candidateReason_[cursor_] : "CHECK BREEDING REQUIREMENTS";
             }
         }
         return false;

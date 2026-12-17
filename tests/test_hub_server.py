@@ -1,6 +1,7 @@
+import base64
 import json
 import pytest
-from scripts.hub_server import catalog, validate_payload, preview
+from scripts.hub_server import catalog, validate_payload, preview, pilot_vpetpack
 
 
 def test_catalog_has_real_stages():
@@ -37,3 +38,49 @@ def test_preview_preserves_index_zero_transparency():
     with Image.open(BytesIO(preview('ultimate', 'idle'))) as image:
         assert image.getpixel((0, 0))[3] == 0
         assert image.getchannel('A').getbbox() is not None
+
+
+def test_pilot_vpetpack_validates_against_typical_board_budget():
+    from scripts.package_validation import validate_vpetpack
+    pack = pilot_vpetpack()
+    assert pack[:2] == b'PK'
+    report = validate_vpetpack(pack, fs_total=1_441_792, fs_used=400_000)
+    assert report['ok'] is True
+    assert report['id'] == 'vpet.firemon'
+    assert report['writes'] is False
+
+
+def test_vpetpack_endpoints_validate_without_serial():
+    from http.client import HTTPConnection
+    from http.server import ThreadingHTTPServer
+    from threading import Thread
+    from scripts.hub_server import Handler
+
+    server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+    thread = Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    host, port = server.server_address
+    try:
+        connection = HTTPConnection(host, port, timeout=5)
+        connection.request('GET', '/api/vpetpack/pilot')
+        response = connection.getresponse()
+        pack = response.read()
+        assert response.status == 200
+        assert response.getheader('Content-Type', '').startswith('application/zip')
+        assert pack[:2] == b'PK'
+        body = json.dumps({
+            'pack_b64': base64.b64encode(pack).decode(),
+            'fs_total': 1_441_792,
+            'fs_used': 400_000,
+        }).encode()
+        connection.request(
+            'POST', '/api/vpetpack/validate', body=body,
+            headers={'Content-Type': 'application/json', 'Origin': f'http://{host}:{port}'},
+        )
+        validated = connection.getresponse()
+        payload = json.loads(validated.read().decode())
+        assert validated.status == 200
+        assert payload['ok'] is True
+        assert payload['id'] == 'vpet.firemon'
+    finally:
+        server.shutdown()

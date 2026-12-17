@@ -6,6 +6,7 @@
 #include "vpet/Strings.h"
 #include "vpet/MenuBar.h"
 #include "vpet/UiCue.h"
+#include "vpet/BatteryUi.h"
 
 namespace vpet {
 namespace {
@@ -81,14 +82,14 @@ void Renderer::drawCallCue(const AppViewModel& model) {
     }
 }
 
-void Renderer::drawNeedBubble(const AppViewModel& model) {
+void Renderer::drawNeedBubble(const AppViewModel& model, int16_t petX) {
     if (model.motion.state() != MotionState::Idle && model.motion.state() != MotionState::Walk) return;
     const auto value = cue::forPet(model.pet, model.tired);
     const auto detail = cue::restDetail(model.pet,model.tired,model.minuteOfDay);
     const char* path = detail.kind==cue::RestKind::Energy
         ? (value.angry ? "/ui/mood/energy_angry.vpa" : "/ui/mood/energy.vpa") : cue::bubblePath(value);
     if (path == nullptr) return;
-    const auto position = cue::position(model.motion.x(), model.motion.y(), model.motion.direction());
+    const auto position = cue::position(petX, model.motion.y(), model.motion.direction());
     assets_.drawFrame(canvas_, path, 0, position.x, position.y, position.flip);
 }
 
@@ -105,6 +106,7 @@ void Renderer::draw(const AppViewModel& model, int16_t statusSplitX, bool presen
     }
     if (model.pet.dead()) {
         assets_.drawFrame(canvas_, "/ui/fx/grave.vpa", 0, statusSplitX > 0 ? 6 : 76, 32);
+        if (statusSplitX <= 0 && batteryLevel_ != -2) battery_ui::draw(canvas_, batteryLevel_);
         if (present) {
             display_.startWrite();
             canvas_.pushSprite(0, 0);
@@ -115,6 +117,9 @@ void Renderer::draw(const AppViewModel& model, int16_t statusSplitX, bool presen
     const bool evolution = model.motion.state() == MotionState::Evolution;
     const int16_t spriteSize = evolution ? 111 : 88;
     int16_t x = evolution ? (240 - spriteSize) / 2 : model.motion.x();
+    // Reserve the badge's corner while preserving continuous walking/bounce timing.
+    if (!evolution && statusSplitX <= 0 && batteryLevel_ != -2)
+        x = x * (battery_ui::x - spriteSize - 2) / (240 - spriteSize);
     const int16_t y = evolution ? 24 : model.motion.y();
     if (!evolution && statusSplitX > 0) {
         x = statusPetX(spriteSize, statusSplitX);
@@ -148,7 +153,7 @@ void Renderer::draw(const AppViewModel& model, int16_t statusSplitX, bool presen
         canvas_.setTextColor(TFT_YELLOW, TFT_BLACK);
         canvas_.drawString("*", x + spriteSize - 10, y + 4, 2);
     }
-    if (statusSplitX <= 0) drawNeedBubble(model);
+    if (statusSplitX <= 0) drawNeedBubble(model, x);
     if (statusSplitX <= 0 && (model.pet.sleep.asleep || model.motion.state() == MotionState::Sleep)) {
         // Quarter each RGB565 channel without changing byte order or navigation.
         for (int16_t py = 24; py < 135; ++py) {
@@ -160,13 +165,14 @@ void Renderer::draw(const AppViewModel& model, int16_t statusSplitX, bool presen
         const auto state = model.motion.state();
         if (model.pet.species() != SpeciesId::Egg && !model.pet.cold() && !model.pet.exploration.away() &&
             (state == MotionState::Sleep || state == MotionState::Idle || state == MotionState::Walk)) {
-            const int16_t bubbleX = std::max(0, std::min(208, model.motion.x() + 28));
+            const int16_t bubbleX = std::max(0, std::min(208, x + 28));
             const int16_t bubbleY = std::max(25, std::min(107, (visiblePetTop < 0 ? y : visiblePetTop) - 30));
             // Keep the sleep indicator legible after dimming the world and pet.
             assets_.drawFrame(canvas_, model.motion.direction() < 0 ? "/ui/mood/asleep_left.vpa" : "/ui/mood/asleep.vpa",
                               0, bubbleX, bubbleY);
         }
     }
+    if (statusSplitX <= 0 && batteryLevel_ != -2) battery_ui::draw(canvas_, batteryLevel_);
     if (present) {
         display_.startWrite();
         canvas_.pushSprite(0, 0);

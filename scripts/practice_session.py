@@ -59,16 +59,38 @@ class PracticeSession:
         # Summarize executed techniques only after the terminal result is known.
         survival = 100 * self.battle.player.hp // max(1, self.battle.player.max_hp)
         outcome = 50 if self.battle.result == 'VICTORIA' else -50
+        from core.preference_summary import summarize_preference
+        from core.preference_reaction import offer_preference_reaction
+        prior = summarize_preference(self.pet.learning, 1, 0)
+        events = []
         for action, count in enumerate(self.battle.uses):
             if count:
                 score = max(-100, min(100, outcome + survival // 4 - count * (4 if action == 2 else 1)))
-                self.pet.learning.record(self.pet.learning.next_sequence, 1, 0, action, score)
+                receipt = self.pet.learning.next_sequence
+                self.pet.learning.record(receipt, 1, 0, action, score)
+                events.append((action, receipt))
         if not self.save(self.pet):
             self.pet.__dict__.clear()
             self.pet.__dict__.update(snapshot)
             self.battle.player.learning = self.pet._learning
             self.message = 'ERROR AL GUARDAR'
             return False
+        suppressed = bool(
+            self.pet.dead or self.pet.injured or getattr(self.pet, "cold", False)
+            or self.pet.species == "egg" or self.pet.sleep.asleep or self.pet.exploration.away
+        )
+        now_ms = int(getattr(self.pet, "_mono_ms", 0) or 0) & 0xFFFFFFFF
+        reaction = getattr(self.pet, "_preference_reaction", None)
+        for action, receipt in events:
+            reaction = offer_preference_reaction(
+                prior, 1, 0, action,
+                pet_id=getattr(self.pet.profile, "pet_id", "") or "sim",
+                receipt=receipt, now_ms=now_ms,
+                committed=True, suppressed=suppressed, current=reaction,
+            )
+            if reaction is not None:
+                break
+        self.pet._preference_reaction = reaction
         self.awarded, self.reward_item = True, reward
         self.message = ''
         return True

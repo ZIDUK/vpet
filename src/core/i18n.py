@@ -87,8 +87,10 @@ TRAINING_STRINGS = {
     # ---- state cancel sub-state ----------------------------------------
     "training.cancel.title":       {"ES": "DESCARTAR %d REPS?",
                                     "EN": "DISCARD %d REPS?"},
-    "training.cancel.body":        {"ES": "No se cobrara energia ni cambiaran EV.",
-                                    "EN": "No energy or EV will be charged."},
+    "training.cancel.lost":        {"ES": "Se perderan %d repeticiones.",
+                                    "EN": "%d repetitions will be lost."},
+    "training.cancel.no_charge":   {"ES": "Sin costo de energia ni cambio de EV.",
+                                    "EN": "No energy cost or EV change."},
     "training.cancel.follow":      {"ES": "SEGUIR",          "EN": "CONTINUE"},
     "training.cancel.discard":     {"ES": "DESCARTAR",       "EN": "DISCARD"},
     # ---- state D: result -----------------------------------------------

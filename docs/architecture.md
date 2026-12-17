@@ -1,5 +1,36 @@
 # Arquitectura de software
 
+## Propuestas De Vida Y Contenido: 2026-10-31
+
+El [analisis del manual Uni](tamagotchi-uni-opportunities.md) enlaza cuatro
+specs y planes. **SPEC-LIFE-PREF-001** esta aprobada e implementada en codigo
+local (resumen portable + Preferences + reaccion transitoria); diario,
+paquetes/canjes y encuentros/regalos siguen propuestos. Mantienen datos de
+individuo separados del contenido y del derecho de entrega. El Hub ya
+implementa instalacion USB recuperable (CONTENT-DELIVERY Tarea 2) sin tocar
+NVS; canje/NFC siguen diferidos. La aceptacion visual/fisica LIFE-PREF y el
+Install en placa quedan abiertos.
+
+### Personalidad Visible (LIFE-PREF) — Implementacion Local
+
+Contrato portable sin IO ni mutacion de `LearningState`:
+
+| Pieza | Python | C++ |
+| --- | --- | --- |
+| Resumen | `src/core/preference_summary.py` | `vpet/PreferenceSummary.h` |
+| Reaccion | `src/core/preference_reaction.py` | `vpet/PreferenceReaction.h` |
+
+`summarize_preference` declara `learned` solo con ≥2 acciones × ≥3 obs y margen
+`mean+bias` ≥5 (contexto 0). `preference_display_label` alimenta Preferences:
+etiqueta / `---` / `N/D`·`N/A`. La reaccion `{pet_id, receipt, expires_at}` vive
+en el adaptador (`App`, sim); ≤1500 ms, sin persistir ni encolar; se suprime con
+lesion, necesidad, sueno, muerte, pausa, huevo, viaje o animacion de accion.
+En placa, Preferences lee la politica residente del activo; reserva = unavailable
+sin cargar otra politica. Tests: `tests/test_preference_summary.py`,
+`tests/test_preference_reactions.py`. Spec/plan:
+[SPEC-LIFE-PREF-001](superpowers/specs/2026-10-31-visible-personality.md),
+[plan](superpowers/plans/2026-10-31-visible-personality.md).
+
 ## Decision Aprobada: Persistencia Invisible
 
 El 2026-10-29 el usuario aprobo registro pequeno recuperable y respaldo completo
@@ -318,9 +349,9 @@ solo firmware compatible hasta disponer de actualizador preservando datos.
 Revision visual 2026-10-26: `CollectionView.cpp` dibuja la presentacion de
 coleccion y `CollectionPanel.cpp` conserva seleccion y transacciones. No hay
 otro framebuffer ni cambios de persistencia; se reutilizan los clips instalados
-de Training y el retrato del huevo. La consulta de preferencias en placa usa
-solo la politica activa ya residente; las politicas de reserva no se cargan.
-La bienvenida visible no ejecuta la migracion por abrirla.
+de Training y el retrato del huevo. Preferencias (2026-10-31) dibuja el resumen
+portable sobre la politica activa residente; reserva muestra no disponible sin
+cargar otra politica. La bienvenida visible no ejecuta la migracion por abrirla.
 
 Correccion de pila 2026-10-26: las transacciones de `CollectionStore` reservan
 los metadatos candidatos en heap mediante RAII y comprueban el fallo de reserva.
@@ -334,21 +365,24 @@ schema, journals y momento de commit permanecen iguales.
 
 `scripts/hub_server.py` sirve `web/hub/` en loopback. El cliente consulta
 catalogo y previews PNG derivados de los atlas preparados; el adaptador host
-reutiliza `PetDefinition` para validar JSON F1 en memoria. No modifica el core,
-guardados ni firmware. GET se limita a rutas explicitas y POST a validacion
-de hasta 64 KiB para F1, sin CORS abierto ni escritura de archivos. CSP restringe
-recursos al propio origen. Ver [limites y uso](vpet-hub.md).
+reutiliza `PetDefinition` para validar JSON F1 en memoria y sirve
+`/api/vpetpack/pilot` + `/api/vpetpack/validate` para el instalador. El servidor
+no abre puerto serial ni muta NVS. GET se limita a rutas explicitas; POST F1
+hasta 64 KiB; validacion vpetpack hasta 512 KiB. CSP restringe recursos al
+propio origen. Ver [limites y uso](vpet-hub.md).
 
 El [asistente Crear vPet](vpet-creator.md) agrega estado de autor independiente,
 previews PNG locales, borradores descargables y exportacion ZIP en memoria.
 `scripts/hub_creator.py` valida imagenes/cuadriculas y genera una PetDefinition;
 no duplica ni cambia reglas de dominio. Los endpoints /api/creator/check y
 /api/creator/export admiten hasta 24 MiB de JSON, con 16 MiB de PNG decodificados
-y 4 MiB por recurso. El ZIP es un proyecto de autor, no un paquete instalable.
+y 4 MiB por recurso. El ZIP de autor no es el paquete instalable firmado.
 
-Web Serial se detecta solo como capacidad del navegador. No hay puerto abierto
-ni comandos de instalacion: esa entrega necesita protocolo firmware, contrato
-publico, autenticidad, presupuesto y recuperacion transaccional.
+Web Serial abre `HUB STATUS` (capacidad) y `HUB INSTALL *` (staging
+`/staging` → `/packages` + `active.json`). BACKUP sigue cerrado. La sesion
+portable vive en `content_install.py` / `ContentInstallSession.h`; el adaptador
+LittleFS en `ContentInstallAdapter.cpp`. No hay wipe de filesystem ni escritura
+de coleccion/NVS.
 
 ## Plataforma vigente
 

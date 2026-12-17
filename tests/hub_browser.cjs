@@ -18,6 +18,11 @@ const HUB_URL = process.env.HUB_URL || 'http://127.0.0.1:8765';
     await page.setViewportSize({width,height:900});
     await page.goto(HUB_URL);
     await page.waitForFunction(()=>document.querySelectorAll('[data-role]').length===5);
+    const downloadEvent=page.waitForEvent('download');
+    await page.locator('#download-pack').click();
+    const download=await downloadEvent;
+    assert.equal(download.suggestedFilename(),'firemon-pilot.vpetpack');
+    assert.equal(await download.failure(),null);
     for(const role of ['egg','baby','rookie','champion','ultimate']) {
       await page.locator(`[data-role=${role}]`).click();
       await page.waitForTimeout(200);
@@ -35,9 +40,20 @@ const HUB_URL = process.env.HUB_URL || 'http://127.0.0.1:8765';
     await page.locator('#file').setInputFiles({name:'bad.json',mimeType:'application/json',buffer:Buffer.from('{}')});
     await page.locator('#import-result.bad').waitFor();
     await page.locator('[data-tab=device]').click();
-    assert(await page.getByRole('button',{name:'Conectar placa'}).isDisabled());
+    const serialOk=await page.evaluate(()=>'serial' in navigator);
+    assert.equal(await page.getByRole('button',{name:'Conectar placa'}).isDisabled(), !serialOk);
+    assert.equal(await page.getByRole('button',{name:'Instalar paquete piloto'}).isDisabled(), true);
+    const pilot=await request.get(HUB_URL+'/api/vpetpack/pilot');
+    assert.equal(pilot.status(),200);
+    assert((await pilot.body()).subarray(0,2).equals(Buffer.from('PK')));
+    const parsed=await request.post(HUB_URL+'/api/hub/parse',{
+      data:JSON.stringify({line:'HUB STATUS protocol=1 heap_free=10 heap_min=9 flash=100 fs_used=1 fs_total=2 manifest=test'}),
+      headers:{'Content-Type':'application/json'}
+    });
+    assert.equal(parsed.status(),200);
+    assert.equal((await parsed.json()).ok, true);
   }
   assert.deepEqual(errors,[]);
   await browser.close();
-  console.log('PASS: desktop/mobile, 5 stages, nonblank canvas, import valid/invalid, disabled USB, no overflow or JS errors');
+  console.log('PASS: desktop/mobile, 5 stages, nonblank canvas, import valid/invalid, pilot pack API, install gated until connect, USB gated by Web Serial, no overflow or JS errors');
 })().catch(e=>{console.error(e);process.exit(1);});

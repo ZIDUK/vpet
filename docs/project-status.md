@@ -1,5 +1,46 @@
 # Estado y alcance del proyecto
 
+## Aceptacion Visual Y Propuesta De Bateria: 2026-10-31
+
+El usuario aprobo visualmente Collection/Evolution y solicito cargar la bateria.
+
+El usuario aprobo el icono de bateria y su ubicacion en la esquina inferior
+derecha del Home; autorizo implementarlo. `SPEC-GAME-HOME-BATTERY-001` tiene
+alcance aprobado y esta cargado en la placa: icono 24x12 en (213,120),
+lectura ADC con calibracion eFuse, bandas filtradas y estado desconocido cuando
+la lectura no es valida. Firmware compila; 21 pruebas focalizadas pasan.
+Verificacion flash por digest aprobada; eFuse disponible, pero la lectura USB
+es ~4.9 V y se muestra desconocida. El usuario confirma alimentacion exclusiva
+por USB sin bateria conectada. Pendientes bateria real y aceptacion visual.
+verify-local y verify-local-full pasan (2270 Python, 185 nativas). El gate fisico
+mantiene avisos de heap; el checkpoint observado no certifica fluidez.
+Vista del renderer: `docs/superpowers/mockups/home-battery-indicator-pixels.png`.
+Ver [despliegue y limites](superpowers/reviews/2026-10-31-battery-deployment.md).
+
+## Propuestas Documentales: 2026-10-31
+
+Creado [analisis de oportunidades del manual Uni](tamagotchi-uni-opportunities.md)
+con cuatro specs y planes. Orden: personalidad visible, diario/insignias,
+paquetes/canjes, encuentros/regalos.
+
+### SPEC-LIFE-PREF-001 — Implementado Localmente (2026-10-31)
+
+Aprobado e implementado en host: resumen `summarize_preference`, Preferences
+unificadas (placa + sim), reaccion transitoria ≤1500 ms tras commit de la accion
+preferida. REQ-001/002/003 `implemented` en `docs/requirements.json`. Entrega
+`DEL-LIFE-PREF-LOCAL` sigue `local-unreleased` (sin commit de publicacion).
+
+Validacion sim headless OK (`scripts/validate_life_pref_sim.py`; PNGs en
+`out/life-pref-sim/`). Firmware-only subido a la placa conectada el 2026-10-31;
+`VPET_READY` con manifest 1, pero **deploy no certificado**:
+`HEAP_STARTUP_LOW` (heap_free 54736 &lt; 64 KiB). Pendiente: aceptar Preferences
+y reaccion en placa y resolver/aceptar el umbral de heap. Diario / content /
+social siguen draft/proposed.
+
+Ver [spec](superpowers/specs/2026-10-31-visible-personality.md),
+[plan](superpowers/plans/2026-10-31-visible-personality.md),
+[contrato coleccion](collection-learning-breeding.md).
+
 ## Estado vigente: 2026-10-28
 
 ## Trazabilidad Local, Sin GitHub Actions
@@ -33,10 +74,10 @@ y el valor se revela al eclosionar. El sexo no esta en el ADN estadistico actual
 cargar expresamente esta revision; aun no desplegada. No se implemento eliminar
 huevos ni recepcion/seleccion de huevos externos.
 
-Preferences muestra el mejor valor aprendido por dominio; `---` indica que no
-hay experiencia observable. Abrirla es de solo lectura. El recorrido revisado
-tiene prueba C++ del controlador y prueba visual/simulador pendientes de la
-validacion final de este turno.
+Preferences muestra el resumen portable por dominio (`learned` con etiqueta,
+`---` indeterminado, `N/D`/`N/A` no disponible). Abrirla es de solo lectura.
+Tras un commit de la accion preferida puede ofrecerse una reaccion <=1500 ms
+(no persistida; pendiente de aceptacion visual en placa).
 
 ## Guardado Compacto: Comida Y Luz Aceptadas; Memoria Pendiente
 
@@ -353,8 +394,9 @@ se conserva y sigue fuera de esta entrega. Ver [contrato y guion](collection-lea
 y [plan verificable](superpowers/plans/2026-10-25-collection-learning-breeding.md).
 Codigo funcional publicado como `df96305` en origin/master; correccion de RAM
 y evidencia de carga en [registro de entrega](superpowers/plans/2026-10-25-collection-board-delivery.md).
-Preferencias visibles por ahora en el simulador; las nuevas
-vistas de firmware siguen pendientes de aceptacion fisica, no de compilacion.
+Preferencias del resumen portable estan en firmware y simulador; la reaccion
+breve y las vistas LIFE-PREF siguen pendientes de aceptacion fisica (el build
+tdisplay de esta revision compila).
 
 ## Entrega F1/F2 Cargada En Placa
 
@@ -367,12 +409,13 @@ Creator queda fuera del commit por decision expresa; sus cambios locales
 concurrentes se conservan. Las notas inferiores de F1/F2 "sin flashear"
 describen comprobaciones previas a esta carga, no el estado de despliegue actual.
 
-vPet Hub local: catalogo, previews por etapa/accion e importacion de JSON F1
-con validacion de metadatos. Sin cuentas, tienda ni escrituras en placa.
+vPet Hub local (2026-10-31): instalador USB Tarea 2 — `HUB INSTALL` + boton
+Instalar (Web Serial), pilot vpetpack firmado, staging LittleFS; NVS/coleccion
+intactos; activacion fisica pendiente de flash. Catalogo, previews e
+importacion JSON F1 con validacion de metadatos. Sin cuentas ni tienda.
 Incluye [Crear vPet](vpet-creator.md): identidad, cinco etapas, carga/preview
 de PNG, reutilizacion de clips, retratos/fondos, revision, borradores y
-exportacion de proyecto ZIP/JSON. No equivale a publicacion ni vpetpack firmado.
-Instalacion USB deshabilitada hasta implementar el protocolo y recuperacion.
+exportacion de proyecto ZIP/JSON (autor; no sustituye el pilot pack firmado).
 Ver [alcance y arranque](vpet-hub.md).
 
 Roadmap actualizado: [prioridades vigentes](superpowers/plans/2026-10-11-delivery-roadmap.md).

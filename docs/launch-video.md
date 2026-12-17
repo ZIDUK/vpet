@@ -54,6 +54,7 @@ material audiovisual disponible. TODAS las tomas finales siguen por grabar.
 | Mochila | Stock y diferencias entre BAT/cuidado/permanentes | Un ejemplo valido por familia y un rechazo sin gasto | Reporte del usuario de objetos que no se consumen sigue sin cerrar en su partida |
 | Evolucion | Arbol, condiciones y automatico | Dos paginas de requisitos, tiempo restante, evolucion sin EVOLVE y guardado posterior | Nueva ficha aprobada e implementada localmente; falta carga y aceptacion fisica. Arena/evolucion fisica pendiente |
 | Opciones | BLE, idioma, sonido, guardar/cargar, reloj, pausa y volver | Cambios reales y pausa/reanudacion; explicar diferencia con dormir | No prometer audio sin hardware probado; decidir si EVOLVE sale de la version comercial |
+| Coleccion / Preferencias | Cuatro plazas, ficha, Preferencias por dominio | Activo vs reserva (`N/D`), `---` indeterminado, etiqueta si learned; no presentar reaccion como feature de lanzamiento hasta aceptacion visual | Implementado localmente 2026-10-31 ([SPEC-LIFE-PREF-001](superpowers/specs/2026-10-31-visible-personality.md)); no flashear ni filmar como cerrado |
 | BLE | Anunciar y conectar un telefono | OFF -> ADVERTISING -> CONNECTED -> desconexion -> ADVERTISING | No equivale a comunicacion de juego con otra board; ciclo sostenido pendiente |
 
 ## Ficha Por Funcion Y Por Grabacion

@@ -270,10 +270,20 @@ private:
         button(100,"training.confirm.follow",s.secondary ? yellow : muted);
     }
     void cancel() {
-        header(tr("training.timed.cancel_title"),"",hp,false);
-        text(24,24,tr("training.cancel.body"),muted,true);
-        button(4,"training.cancel.follow",s.secondary ? muted : yellow);
-        button(100,"training.cancel.discard",s.secondary ? yellow : hp);
+        char title[48];
+        snprintf(title,sizeof(title),tr("training.cancel.title"),s.repsCompleted);
+        header(title,"",hp,false);
+        rect(8,27,224,65,panel);
+        label(17,39,white,false,"training.cancel.lost",s.repsCompleted);
+        text(17,65,tr("training.cancel.no_charge"),green,true);
+        cancelButton(8,"training.cancel.follow",s.secondary ? muted : yellow);
+        cancelButton(120,"training.cancel.discard",s.secondary ? yellow : hp);
+    }
+    void cancelButton(int x, const char* key, uint16_t color) {
+        rect(x,104,112,27,panel);
+        outline(x,104,112,27,color);
+        outline(x+1,105,110,25,color);
+        text(x+8,111,tr(key),color);
     }
     void indicator(int y) {
         text(140,y,tr("training.result.page_summary"),s.resultStats ? muted : yellow,true);

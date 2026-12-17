@@ -21,7 +21,7 @@ void test_menu_opens_expected_panels() {
     vpet::Navigation navigation;
     navigation.setMenuIndex(7);
     navigation.dispatch(vpet::InputEvent::Action);
-    TEST_ASSERT_EQUAL(vpet::PanelId::EvolutionTree, navigation.panel());
+    TEST_ASSERT_EQUAL(vpet::PanelId::PetMenu, navigation.panel());
     navigation.dispatch(vpet::InputEvent::Back);
     TEST_ASSERT_EQUAL(vpet::PanelId::Home, navigation.panel());
 }
@@ -74,7 +74,7 @@ void test_internal_pages_advance_one_step_per_next() {
     vpet::Navigation pedia;
     pedia.setMenuIndex(7);
     pedia.dispatch(vpet::InputEvent::Action);
-    TEST_ASSERT_EQUAL(vpet::PanelId::EvolutionTree, pedia.panel());
+    TEST_ASSERT_EQUAL(vpet::PanelId::PetMenu, pedia.panel());
     TEST_ASSERT_EQUAL(0, pedia.panelIndex());
     pedia.dispatch(vpet::InputEvent::Next);
     TEST_ASSERT_EQUAL(1, pedia.panelIndex());

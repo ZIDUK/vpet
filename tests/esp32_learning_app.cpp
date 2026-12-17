@@ -335,7 +335,7 @@ int main(int argc,char** argv) {
     // Explicit breeding publishes inherited bias, with no copied events/counts.
     panel.open(); for(int i=0;i<5;++i) panel.input(InputEvent::Next,a,settings,{});
     panel.input(InputEvent::Action,a,settings,{}); panel.input(InputEvent::Action,a,settings,{});
-    panel.input(InputEvent::Next,a,settings,{}); panel.input(InputEvent::Action,a,settings,{}); confirm(panel,a,settings);
+    panel.input(InputEvent::Action,a,settings,{}); confirm(panel,a,settings);
     assert(panel.state().count()==3 && panel.state().slots[2].learningRef[0]);
     LearningRuntime child(files); assert(child.load(panel.state().slots[2]));
     assert(child.policy()->last_sequence()==0 && child.policy()->history_size()==0);

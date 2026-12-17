@@ -34,15 +34,11 @@ bool LearningRuntime::commit(CollectionStore& store, CollectionState& state, con
         commitFailure_=saved?"none":"collection_commit";
         return saved;
     }
-    commitFailure_="memory";
-    std::unique_ptr<LearningState> candidate(new (std::nothrow) LearningState(*active_));
-    if (!candidate) return false;
-    for (size_t i=0;i<count;++i) {
-        commitFailure_="event";
-        const auto& e=events[i];
-        if (!candidate->record(candidate->next_sequence(),e.domain,e.context,e.action,e.reward)) return false;
-    }
     if(store.progressEnabled()) {
+        // No policy copy here: the journal write already holds several snapshot
+        // buffers, and an extra 8 KiB state exhausts the ESP32 heap mid-save.
+        commitFailure_="event";
+        if (active_->last_sequence()>UINT64_MAX-count) return false;
         const auto* pending=store.progressRecord();
         std::string log=pending?pending->experiences:"";
         const uint64_t base=pending && !log.empty()?pending->learningBase:active_->last_sequence();
@@ -52,7 +48,20 @@ bool LearningRuntime::commit(CollectionStore& store, CollectionState& state, con
         }
         commitFailure_="progress_commit";
         if(!store.saveProgress(state,pet,settings,base,log,elapsedMs)) return false;
-        active_=std::move(candidate); commitFailure_="none"; return true;
+        // append() enforced record()'s ranges and the sequence cannot wrap.
+        for (size_t i=0;i<count;++i) {
+            const auto& e=events[i];
+            active_->record(active_->next_sequence(),e.domain,e.context,e.action,e.reward);
+        }
+        commitFailure_="none"; return true;
+    }
+    commitFailure_="memory";
+    std::unique_ptr<LearningState> candidate(new (std::nothrow) LearningState(*active_));
+    if (!candidate) return false;
+    for (size_t i=0;i<count;++i) {
+        commitFailure_="event";
+        const auto& e=events[i];
+        if (!candidate->record(candidate->next_sequence(),e.domain,e.context,e.action,e.reward)) return false;
     }
     std::string ref;
     if (!repository_.prepare(owner_,*candidate,ref)) {

@@ -153,14 +153,23 @@ bool SettingsStore::save(PetState& pet, const Settings& settings) {
     }
     if (candidate.sexLocus() == Sex::Unknown && candidate.profile.assigned())
         candidate.setSexLocus(candidate.profile.sex());
-    storage::SnapshotStore captured(&store_);
-    SettingsStore writer(captured);
-    if (!writer.writeSnapshot(candidate, settings)) return false;
-    const auto record = storage::encodeSnapshot(captured);
-    storage::SnapshotStore validated;
-    if (!storage::decodeSnapshot(record, validated)) return false;
-    // A single atomic NVS string write commits the complete desired state.
-    if (store_.commitString("saveTx", record.c_str()) == StoreCommit::Rejected) return false;
+    // Each snapshot copy is released before the next phase: on the ESP32 save
+    // task, keeping them all alive through recovery exhausts the heap.
+    {
+        std::string record;
+        {
+            storage::SnapshotStore captured(&store_);
+            SettingsStore writer(captured);
+            if (!writer.writeSnapshot(candidate, settings)) return false;
+            record = storage::encodeSnapshot(captured);
+        }
+        {
+            storage::SnapshotStore validated;
+            if (!storage::decodeSnapshot(record, validated)) return false;
+        }
+        // A single atomic NVS string write commits the complete desired state.
+        if (store_.commitString("saveTx", record.c_str()) == StoreCommit::Rejected) return false;
+    }
     pet.profile=candidate.profile;
     recoverSnapshotTransaction();
     return true;

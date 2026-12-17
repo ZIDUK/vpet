@@ -84,7 +84,7 @@ void Navigation::openSelectedMenu() {
             panel_ = PanelId::Inventory;
             panelIndex_ = 0;
             break;
-        case 7: openEvolutionTree(); break;
+        case 7: panel_ = PanelId::PetMenu; panelIndex_ = 0; break;
         case 8:
             panel_ = PanelId::Options;
             panelIndex_ = 0;
@@ -103,12 +103,15 @@ void Navigation::dispatch(InputEvent event) {
     }
     if (event == InputEvent::Back) {
         if (panel_ == PanelId::Options) return;
-        panel_ = panel_ == PanelId::EvolutionDetail ? PanelId::EvolutionTree : PanelId::Home;
+        panel_ = panel_ == PanelId::EvolutionDetail ? PanelId::EvolutionTree :
+            panel_ == PanelId::EvolutionTree ? PanelId::PetMenu : PanelId::Home;
         return;
     }
     if (event == InputEvent::Next) {
         if (panel_ == PanelId::EvolutionDetail) return; // App pages the read-only requirement sheet.
-        if (panel_ == PanelId::EvolutionTree) {
+        if (panel_ == PanelId::PetMenu) {
+            panelIndex_ = static_cast<uint8_t>((panelIndex_ + 1) % kPetMenuCount);
+        } else if (panel_ == PanelId::EvolutionTree) {
             panelIndex_ = static_cast<uint8_t>((panelIndex_ + 1) % Navigation::kEvolutionNodeCount);
             selectedSpecies_ = kEvolutionStages[evolutionNodeStage(panelIndex_)];
         } else if (panel_ == PanelId::Options) {

@@ -2,6 +2,7 @@
 #include "vpet/Nutrition.h"
 #include "vpet/EvolutionProgress.h"
 #include "vpet/Strings.h"
+#include "vpet/UiCue.h"
 
 #include <Arduino.h>
 #include <sys/time.h>
@@ -148,7 +149,50 @@ bool App::persistActive() {
     if (collection_ && collection_->failed()) { savePending_=true; return false; }
     return settingsStore_.save(pet_,settings_);
 }
-bool App::persistExperience(const RuntimeExperience* events, size_t count) {
+bool App::preferenceReactionSuppressed(uint32_t nowMs) {
+    (void)nowMs;
+    if (pet_.dead() || pet_.injured() || pet_.cold() || pet_.species()==SpeciesId::Egg) return true;
+    if (pet_.sleep.asleep || pet_.exploration.away()) return true;
+    const auto state=motion_.state();
+    if (state!=MotionState::Idle && state!=MotionState::Walk && state!=MotionState::Dodge) return true;
+    const bool tired=!pet_.dead() && !pet_.injured() && !pet_.cold() &&
+        pet_.sleep.tired(pet_.energy(),pet_.dna()[3],
+            explorationClock_.trusted(calendarNow()) ? minuteOfDay() : -1);
+    const auto need=cue::forPet(pet_,tired).need;
+    return need==cue::Need::Food || need==cue::Need::Rest || need==cue::Need::Hurt;
+}
+
+void App::refreshPreferenceReaction(uint32_t nowMs) {
+    preferenceReaction_=vpet::refreshPreferenceReaction(
+        preferenceReaction_,nowMs,preferenceReactionSuppressed(nowMs));
+}
+
+void App::considerPreferenceReaction(const PreferenceSummary& prior, const RuntimeExperience& event,
+                                     uint64_t receipt, uint32_t nowMs, bool committed) {
+    if (!nowMs || !receipt) return;
+    const auto offered=offerPreferenceReaction(
+        prior,event.domain,event.context,event.action,
+        pet_.profile.petId().c_str(),receipt,nowMs,
+        committed,preferenceReactionSuppressed(nowMs),&preferenceReaction_);
+    if (!offered.present) {
+        if (preferenceReactionSuppressed(nowMs)) preferenceReaction_=PreferenceReaction{};
+        return;
+    }
+    preferenceReaction_=offered;
+    const auto state=motion_.state();
+    if (state==MotionState::Idle || state==MotionState::Walk)
+        motion_.startReaction(true,false,nowMs);  // dodge as existing positive clip; idle is fine after
+}
+
+bool App::persistExperience(const RuntimeExperience* events, size_t count, uint32_t nowMs) {
+    PreferenceSummary priors[8]{};
+    uint64_t baseReceipt=0;
+    const LearningState* policy=collection_ && collection_->enabled() ? collection_->policy() : nullptr;
+    if (policy && count && events) {
+        baseReceipt=policy->next_sequence();
+        for (size_t i=0;i<count && i<8;++i)
+            priors[i]=summarizePreference(policy,events[i].domain,events[i].context);
+    }
     if (progressMode_) {
         if (!persistActive() || count>8-progressSave_->eventCount || (count && !events)) return false;
         for (size_t i=0;i<count;++i) progressSave_->events[progressSave_->eventCount++]=events[i];
@@ -157,6 +201,12 @@ bool App::persistExperience(const RuntimeExperience* events, size_t count) {
     if (collection_ && collection_->enabled() && count) {
         const bool committed=collection_->saveExperience(pet_,settings_,events,count);
         if (!committed) savePending_=true;
+        else if (nowMs && baseReceipt) {
+            for (size_t i=0;i<count && i<8;++i) {
+                considerPreferenceReaction(priors[i],events[i],baseReceipt+i,nowMs,true);
+                if (preferenceReaction_.present && preferenceReaction_.receipt==baseReceipt+i) break;
+            }
+        }
         return committed;
     }
     return persistActive();
@@ -237,7 +287,8 @@ void App::explorationInput(InputEvent event) {
         experience.action=static_cast<uint8_t>(reward.route);
         experience.reward=(reward.good?50:-50)+std::min(30,int(reward.ev)*10+int(reward.mastery)*5);
     }
-    if(!persistExperience(&experience,op==Operation::Claim?1:0)) {
+    // explorationInput runs from the input path; reaction uses wall millis via lastTick when available.
+    if(!persistExperience(&experience,op==Operation::Claim?1:0,lastTickMs_?lastTickMs_:1)) {
         pet_=before;
         exploration_.saveFailed=true;
         if (op==Operation::Claim) recoverRejectedExperience("exploration_claim");
@@ -308,8 +359,21 @@ void App::applyDateTime() {
 
 void App::handlePanelInput(uint32_t nowMs, InputEvent event) {
     const PanelId panel = navigation_.panel();
+    if (panel==PanelId::PetMenu) {
+        if (event==InputEvent::Next || event==InputEvent::Back) navigation_.dispatch(event);
+        else if (event==InputEvent::Action) {
+            if (navigation_.panelIndex()==0) {
+                if (collection_) {
+                    collection_->setPreview(pet_); collection_->open();
+                    navigation_.setPanel(PanelId::Collection);
+                } else panels_.drawStorageError(settings_.language.c_str());
+            } else if (navigation_.panelIndex()==1) navigation_.openEvolutionTree(pet_.species());
+            else navigation_.setPanel(PanelId::Home,7);
+        }
+        return;
+    }
     if (panel==PanelId::Collection) {
-        if (!collection_) { navigation_.setPanel(PanelId::Options,option_menu::collection); return; }
+        if (!collection_) { navigation_.setPanel(PanelId::PetMenu,0); return; }
         if (progressMode_) {
             const auto page=collection_->page();
             const bool navigationOnly=event==InputEvent::Next || event==InputEvent::None ||
@@ -318,7 +382,7 @@ void App::handlePanelInput(uint32_t nowMs, InputEvent event) {
                     page==CollectionPanel::Page::Migration || page==CollectionPanel::Page::Error));
             if (navigationOnly) {
                 if (collection_->input(event,pet_,settings_,collectionGuard()))
-                    navigation_.setPanel(PanelId::Options,option_menu::collection);
+                    navigation_.setPanel(PanelId::PetMenu,0);
                 return;
             }
             progressSave_->kind=ProgressKind::CollectionInput;
@@ -329,7 +393,7 @@ void App::handlePanelInput(uint32_t nowMs, InputEvent event) {
         const bool close=collection_->input(event,pet_,settings_,collectionGuard());
         if (collection_->changedActive()) activeChanged(nowMs);
         if (collection_->failed()) { storageReady_=false; panels_.drawStorageError(settings_.language.c_str()); return; }
-        if (close) { navigation_.setPanel(PanelId::Options,option_menu::collection); panels_.invalidate(); }
+        if (close) { navigation_.setPanel(PanelId::PetMenu,0); panels_.invalidate(); }
         return;
     }
     if (panel == PanelId::EvolutionDetail && event == InputEvent::Next) {
@@ -789,7 +853,7 @@ void App::writeTraining(void* context) {
 void App::submitTraining(uint32_t nowMs, const RuntimeExperience& experience) {
     if (progressMode_) {
         progressSave_->origin=ProgressOrigin::Training;
-        persistExperience(&experience,1);
+        persistExperience(&experience,1,nowMs);
         training_.dirty=false;
         training_.saving=false;
         renderer_.invalidate();
@@ -804,6 +868,12 @@ void App::submitTraining(uint32_t nowMs, const RuntimeExperience& experience) {
         job->settings = settings_;
         job->experience = experience;
         job->collection = collection_ && collection_->enabled();
+        if (job->collection && collection_->policy()) {
+            job->preferencePrior=summarizePreference(
+                collection_->policy(),experience.domain,experience.context);
+            job->preferenceReceipt=collection_->policy()->next_sequence();
+            job->preferenceArmed=job->preferenceReceipt!=0;
+        }
         trainingSave_ = std::move(job);
         training_.saving = true;
         renderer_.invalidate();
@@ -839,6 +909,10 @@ void App::pollTraining(uint32_t nowMs) {
     const uint32_t stack = trainingSave_->stackFreeBytes, heap = trainingSave_->heapMin;
     const uint32_t frames = trainingSave_->frames;
     const uint32_t gap = std::max(trainingSave_->maxFrameGapMs,nowMs-lastRenderMs_);
+    const RuntimeExperience experience = trainingSave_->experience;
+    const PreferenceSummary preferencePrior = trainingSave_->preferencePrior;
+    const uint64_t preferenceReceipt = trainingSave_->preferenceReceipt;
+    const bool preferenceArmed = trainingSave_->preferenceArmed;
     saveTask_->reset();
     trainingSave_.reset();
     training_.saving = false;
@@ -846,7 +920,11 @@ void App::pollTraining(uint32_t nowMs) {
     if (!committed) {
         training_.rollbackFromSnapshot(pet_);
         recoverRejectedExperience("training");
-    } else training_.needsRollback = false;
+    } else {
+        training_.needsRollback = false;
+        if (preferenceArmed)
+            considerPreferenceReaction(preferencePrior,experience,preferenceReceipt,nowMs,true);
+    }
     lastSaveAttemptMs_ = nowMs;
     motion_.alignClock(nowMs);
     renderer_.invalidate();
@@ -991,7 +1069,7 @@ void App::finishProgress(uint32_t nowMs) {
         if (job.kind==ProgressKind::CollectionInput || job.kind==ProgressKind::Reload) {
             pet_=job.snapshot; settings_=job.settings;
             if (job.changedActive) activeChanged(nowMs);
-            if (job.close) navigation_.setPanel(PanelId::Options,option_menu::collection);
+            if (job.close) navigation_.setPanel(PanelId::PetMenu,0);
             bluetooth_.setEnabled(settings_.bluetoothEnabled);
         }
         if (job.setClock) {
@@ -1352,7 +1430,7 @@ void App::tickGameplay(uint32_t nowMs, InputEvent event) {
                 const int delta=int(pet_.practice.mastery[technique])-beforePet.practice.mastery[technique];
                 experiences[count++]={1,1,technique,std::max(-100,std::min(100,10+delta*10))};
             }
-            const bool committed=persistExperience(experiences,count);
+            const bool committed=persistExperience(experiences,count,nowMs);
             if (progressMode_) progressSave_->origin=ProgressOrigin::Practice;
             practice_.finishSave(pet_,beforePet,beforeSession,committed);
             if (!committed) {
@@ -1472,6 +1550,7 @@ void App::tickGameplay(uint32_t nowMs, InputEvent event) {
     }
     motion_.setTired(!pet_.dead() && !pet_.injured() && !pet_.cold() &&
         pet_.sleep.tired(pet_.energy(),pet_.dna()[3],explorationClock_.trusted(calendarNow()) ? minuteOfDay() : -1),nowMs);
+    refreshPreferenceReaction(nowMs);
     motion_.tick(nowMs);
     if (motion_.consumeActionCompleted()) {
         const Action finished = pet_.pendingAction();
@@ -1502,11 +1581,6 @@ void App::tickGameplay(uint32_t nowMs, InputEvent event) {
             (pet_.dead() || (navigation_.menuIndex() >= 1 && navigation_.menuIndex() <= 5) ||
              (pet_.exploration.away() && navigation_.menuIndex()==6))) {
             activate(nowMs);
-        } else if (navigation_.panel() == PanelId::Home && event == InputEvent::Action &&
-                   navigation_.menuIndex() == 7) {
-            navigation_.dispatch(event);
-            navigation_.setCurrentSpecies(pet_.species());
-            navigation_.openEvolutionTree(pet_.species());
         } else if (navigation_.panel() == PanelId::Home) {
             navigation_.dispatch(event);
         } else {
@@ -1523,7 +1597,7 @@ void App::tickGameplay(uint32_t nowMs, InputEvent event) {
         const auto page = exploration_.page;
         intervalMs = page == ExplorationSession::Page::Routes || page == ExplorationSession::Page::Stats ? 1000 : 70;
     } else if (panel == PanelId::Home && pet_.exploration.away()) intervalMs = 70;
-    if (panel == PanelId::Status || panel == PanelId::Inventory || panel == PanelId::Feeding || panel == PanelId::EvolutionTree ||
+    if (panel == PanelId::Status || panel == PanelId::Inventory || panel == PanelId::Feeding || panel == PanelId::PetMenu || panel == PanelId::EvolutionTree ||
         panel == PanelId::EvolutionDetail || panel == PanelId::Rest ||
         panel == PanelId::Options || panel == PanelId::Collection) {
         intervalMs = panel == PanelId::Status ? 100 : 1000;

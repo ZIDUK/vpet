@@ -1,3 +1,5 @@
+import json
+
 import pytest
 
 from scripts.hub_link import PROTOCOL, HubLinkError, parse_reply
@@ -37,7 +39,50 @@ def test_incompatible_or_incoherent_status_is_rejected(line):
         parse_reply(line)
 
 
-def test_install_and_backup_stay_closed():
+def test_backup_stays_closed_and_install_ok_parses():
     assert parse_reply('HUB ERR code=UNSUPPORTED') == {'ok': False, 'code': 'UNSUPPORTED'}
     with pytest.raises(HubLinkError):
         parse_reply('HUB ERR')
+    assert parse_reply('HUB OK install=begin session=1')['install'] == 'begin'
+    assert parse_reply('HUB OK install=activated id=vpet.firemon version=1.0.0')['id'] == 'vpet.firemon'
+
+
+def test_hub_server_exposes_parse_without_opening_serial():
+    from scripts.hub_server import parse_status_line
+    assert parse_status_line(status())['ok'] is True
+    assert parse_status_line('VPET_READY') is None
+    with pytest.raises(ValueError, match='Protocolo incompatible'):
+        parse_status_line('HUB STATUS protocol=2 heap_free=1 heap_min=1 flash=1 fs_used=0 fs_total=1 manifest=a')
+
+
+def test_hub_parse_endpoint_is_consult_only():
+    from http.client import HTTPConnection
+    from http.server import ThreadingHTTPServer
+    from threading import Thread
+    from scripts.hub_server import Handler
+
+    server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+    thread = Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    host, port = server.server_address
+    try:
+        connection = HTTPConnection(host, port, timeout=2)
+        connection.request(
+            'POST', '/api/hub/parse',
+            body=json.dumps({'line': status()}).encode(),
+            headers={'Content-Type': 'application/json', 'Origin': f'http://{host}:{port}'},
+        )
+        response = connection.getresponse()
+        payload = json.loads(response.read().decode())
+        assert response.status == 200
+        assert payload['ok'] is True
+        assert payload['manifest'] == 'vpet-assets-1'
+        connection.request(
+            'POST', '/api/hub/parse',
+            body=json.dumps({'line': 'HUB BACKUP'}).encode(),
+            headers={'Content-Type': 'application/json'},
+        )
+        ignored = json.loads(connection.getresponse().read().decode())
+        assert ignored == {'ok': False, 'ignored': True}
+    finally:
+        server.shutdown()

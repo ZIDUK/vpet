@@ -534,13 +534,26 @@ def _draw_wide_panel(frame, build_dir, pet, panel_mode, panel_index, options_ses
         "inventory": "MOCHILA" if spanish else "INVENTORY",
         "evolution": "EVOLUTION",
         "evolution_detail": "EVOLUTION",
+        "pet_menu": "MASCOTAS" if spanish else "PETS",
         "options": "OPTIONS",
         "explore": "EXPLORE",
         "rest": tr(pet, "rest.title"),
     }.get(panel_mode, "VPET")
     draw.text((120, 37), title, fill=(255, 255, 255), anchor="mm")
 
-    if panel_mode == "rest":
+    if panel_mode == "pet_menu":
+        labels=("COLECCION" if spanish else "COLLECTION",
+                "EVOLUCION" if spanish else "EVOLUTION",
+                "VOLVER" if spanish else "BACK")
+        icons=("Pedia","Evolve","Back")
+        for index,(label,icon) in enumerate(zip(labels,icons)):
+            y=52+index*23
+            active=(panel_index or 0)==index
+            draw.rounded_rectangle((8,y,232,y+19),radius=3,
+                fill=yellow if active else _mix(ink,panel,.88),outline=yellow if active else _mix(ink,panel,.45))
+            _paste_ui_icon(frame,build_dir,icon,11,y+2,16)
+            draw.text((36,y+4),label,fill=ink,font=_status_font(11))
+    elif panel_mode == "rest":
         labels=(tr(pet,"rest.on" if pet.sleep.asleep else "rest.off"),tr(pet,"rest.back"))
         for index,label in enumerate(labels):
             y=52+index*20
@@ -742,6 +755,7 @@ def render_frame(
     exploration_menu=None,
     exploration_now=None,
     evolution_scale=1,
+    battery_level=None,
 ):
     """Render the composition shared with the CircuitPython display group."""
     profile = profile or get_display_profile("pico")
@@ -915,6 +929,10 @@ def render_frame(
             image_path = PET_IDLE_IMAGE_PATH
             frame_count = PET_IDLE_FRAME_COUNT
     status_split = profile.name == "tdisplay" and (panel_mode == "status" or status_visible)
+    if (profile.name == "tdisplay" and panel_mode is None and not status_visible
+            and battery_level is not None and motion_state != "evolution"):
+        from scripts.battery_renderer import BOX
+        sprite_x = sprite_x * (BOX[0] - sprite_size - 2) // (profile.width - sprite_size)
     if status_split and motion_state != "evolution":
         sprite_x = pin_pet_x(sprite_size)
         sprite_y = 47
@@ -1003,4 +1021,7 @@ def render_frame(
                 top = sprite_y + (bounds[1] if bounds else 0)
                 bx, by = max(0, min(208, sprite_x+28)), max(25, min(107, top-30))
                 _paste_mood(frame, build_dir, "asleep_left" if facing<0 else "asleep", bx, by)
+        if battery_level is not None:
+            from scripts.battery_renderer import draw_battery
+            draw_battery(frame, battery_level)
     return frame

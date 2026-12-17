@@ -437,7 +437,8 @@ def test_simulator_feeding_and_backpack_route_commit_items(monkeypatch):
         sim.pygame.K_a, sim.pygame.K_n, sim.pygame.K_a,
         sim.pygame.K_n, sim.pygame.K_n, sim.pygame.K_n, sim.pygame.K_n, sim.pygame.K_n,
         sim.pygame.K_a, sim.pygame.K_a, sim.pygame.K_n, sim.pygame.K_a,
-        sim.pygame.K_b, sim.pygame.K_n, sim.pygame.K_a, sim.pygame.K_ESCAPE,
+        sim.pygame.K_b, sim.pygame.K_n, sim.pygame.K_a,
+        sim.pygame.K_n, sim.pygame.K_a, sim.pygame.K_ESCAPE,
     )
     events = [[] for _ in range(50)]
     for key in keys:

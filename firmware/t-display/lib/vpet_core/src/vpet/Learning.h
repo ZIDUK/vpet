@@ -133,7 +133,8 @@ public:
         }
     }
 
-    std::string encode() const {
+    // prefix lets callers build an envelope without a second full-size copy.
+    std::string encode(const std::string& prefix = std::string()) const {
         std::string raw("VPL1");
         raw.reserve(BASE_SIZE + size_ * 12);
         append(raw, last_, 8);
@@ -150,7 +151,7 @@ public:
             append(raw, static_cast<uint8_t>(e.reward), 1);
         }
         append(raw, crc32(raw, raw.size()), 4);
-        return encode64(raw);
+        return encode64(raw, prefix);
     }
 
     // Parse into a temporary heap candidate. Failure leaves *this unchanged.
@@ -251,10 +252,11 @@ private:
         }
         return crc ^ 0xffffffffu;
     }
-    static std::string encode64(const std::string& raw) {
+    static std::string encode64(const std::string& raw, const std::string& prefix = std::string()) {
         const char* alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
         std::string out;
-        out.reserve(raw.size() / 3 * 4);
+        out.reserve(prefix.size() + raw.size() / 3 * 4);
+        out.append(prefix);
         // Every valid record is a multiple of three bytes, so padding is never used.
         for (size_t i = 0; i < raw.size(); i += 3) {
             const auto a = static_cast<unsigned char>(raw[i]);

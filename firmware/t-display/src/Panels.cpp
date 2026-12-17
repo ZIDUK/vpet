@@ -604,7 +604,7 @@ void Panels::drawOptionsChip(
         case BleStatus::Error: bluetooth = "ERR"; break;
         case BleStatus::Off: break;
     }
-    const char* shortLabels[] = {"BT", "LANG", "SOUND", "SAVE", "LOAD", "DATE", "TIME", "EVO", "BACK", copy::pausePet(spanish), spanish ? "COLECCION" : "COLLECTION"};
+    const char* shortLabels[] = {"BT", "LANG", "SOUND", "SAVE", "LOAD", "DATE", "TIME", "EVO", "BACK", copy::pausePet(spanish)};
     const char* extras[] = {
         bluetooth,
         language,
@@ -616,7 +616,6 @@ void Panels::drawOptionsChip(
         "",
         "",
         cold ? copy::on(spanish) : copy::off(spanish),
-        "",
     };
     const char* icons[] = {
         "/ui/icons/bluetooth.vpa",
@@ -629,7 +628,6 @@ void Panels::drawOptionsChip(
         "/ui/icons/evolve.vpa",
         "/ui/icons/back.vpa",
         "/ui/icons/rest.vpa",
-        "/ui/icons/pedia.vpa",
     };
     static_assert(sizeof(shortLabels) / sizeof(shortLabels[0]) == Navigation::kOptionCount, "Option labels");
     static_assert(sizeof(extras) / sizeof(extras[0]) == Navigation::kOptionCount, "Option extras");
@@ -786,6 +784,21 @@ void Panels::draw(
             beginPanel(panelChanged, navigation.menuIndex(), spanish ? "ALIMENTAR" : "FEED", calling);
             drawFeeding(navigation.panelIndex() % Navigation::kFeedingCount, spanish, pet);
             break;
+        case PanelId::PetMenu: {
+            beginPanel(panelChanged,navigation.menuIndex(),spanish?"MASCOTAS":"PETS",calling);
+            const char* labels[]={spanish?"COLECCION":"COLLECTION",spanish?"EVOLUCION":"EVOLUTION",spanish?"VOLVER":"BACK"};
+            const char* icons[]={"/ui/icons/pedia.vpa","/ui/icons/evolve.vpa","/ui/icons/back.vpa"};
+            for (uint8_t i=0;i<Navigation::kPetMenuCount;++i) {
+                const int16_t y=51+i*23;
+                const bool active=navigation.panelIndex()==i;
+                display_.fillRoundRect(8,y,224,20,3,active?TFT_YELLOW:kChip);
+                display_.drawRoundRect(8,y,224,20,3,active?TFT_YELLOW:kInk);
+                assets_.drawFrame(display_,icons[i],0,11,y+2,false,-1,72);
+                display_.setTextColor(kInk,active?TFT_YELLOW:kChip);
+                drawLabel(labels[i],37,y+4,185,2);
+            }
+            break;
+        }
         case PanelId::EvolutionTree: {
             const uint8_t selected = navigation.panelIndex() % Navigation::kEvolutionNodeCount;
             const uint8_t previousStart = inventoryWindowStart(Navigation::kEvolutionNodeCount, lastEvolutionIndex_);

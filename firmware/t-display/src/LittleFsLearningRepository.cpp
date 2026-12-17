@@ -73,6 +73,22 @@ bool readFile(const std::string& path,std::string& record,const LearningReposito
     if (!ok || !closed || repository.interrupted()) return false;
     record=std::move(next); return true;
 }
+// Compares in chunks so verification never holds a second full blob in RAM.
+bool fileMatches(const std::string& path,const std::string& expected,const LearningRepository& repository) {
+    struct stat info;
+    if (repository.interrupted() || ::stat(path.c_str(),&info) || !S_ISREG(info.st_mode) ||
+        info.st_size!=static_cast<off_t>(expected.size())) return false;
+    auto* file=openFile(path,"rb"); if (!file) return false;
+    char chunk[kChunkBytes];
+    bool ok=true;
+    for (size_t at=0;ok && at<expected.size();) {
+        const auto n=std::min(kChunkBytes,expected.size()-at);
+        ok=!repository.interrupted() && std::fread(chunk,1,n,file)==n && !std::memcmp(chunk,expected.data()+at,n);
+        at+=n;
+    }
+    const bool closed=std::fclose(file)==0;
+    return ok && closed && !repository.interrupted();
+}
 bool budget(const std::string& path) {
     uint64_t free=0;
 #ifdef ARDUINO
@@ -177,17 +193,17 @@ bool LittleFsLearningRepository::prepare(const std::string& owner,const Learning
     if (!collect() || interrupted()) return false;
     timing.mark("collect");
     failureReason_="policy_encode";
-    const std::string encoded=policy.encode();
-    if (interrupted() || encoded.empty() || encoded.size()>LearningState::MAX_ENCODED_SIZE) return false;
-    const std::string envelope="VPR1\n"+owner+"\n"+encoded;
+    const std::string header="VPR1\n"+owner+"\n";
+    const std::string envelope=policy.encode(header);
+    if (interrupted() || envelope.size()<=header.size() ||
+        envelope.size()-header.size()>LearningState::MAX_ENCODED_SIZE) return false;
     const std::string next=compactKey(envelope);
     if (interrupted() || !refValid(owner,next)) return false;
     const std::string final=directory_+"/"+next;
     struct stat info;
     if (::stat(final.c_str(),&info)==0) {
         failureReason_="policy_existing";
-        std::string existing;
-        if (!readFile(final,existing,*this) || existing!=envelope || interrupted()) return false;
+        if (!fileMatches(final,envelope,*this)) return false;
         ref=next; failureReason_="none"; return true;
     }
     if (errno!=ENOENT) return false;
@@ -207,8 +223,7 @@ bool LittleFsLearningRepository::prepare(const std::string& owner,const Learning
     if (ok) ok=!interrupted() && std::fflush(file)==0 && ::fsync(::fileno(file))==0;
     const bool closed=std::fclose(file)==0;
     timing.mark("write_sync");
-    std::string verified;
-    if (!ok || !closed || !readFile(pending,verified,*this) || verified!=envelope) return false;
+    if (!ok || !closed || !fileMatches(pending,envelope,*this)) return false;
     timing.mark("readback");
     failureReason_="policy_publish";
     if (interrupted() || ::rename(pending.c_str(),final.c_str())) return false;

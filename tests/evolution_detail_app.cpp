@@ -36,6 +36,8 @@ int main() {
     auto key = [&](InputEvent event) { ms += 50; app.tick(ms, event); };
     for (int i = 0; i < 7; ++i) key(InputEvent::Next);
     key(InputEvent::Action);
+    assert(panels.lastPanel == PanelId::PetMenu);
+    key(InputEvent::Next); key(InputEvent::Action);
     assert(panels.lastPanel == PanelId::EvolutionTree && panels.panelIndex == 2);
     key(InputEvent::Action);
     assert(panels.lastPanel == PanelId::EvolutionDetail && panels.detailPage == 0);

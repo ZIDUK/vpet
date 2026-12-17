@@ -1,5 +1,10 @@
-"""Read-only local content workbench; deliberately has no board write transport."""
+"""Local content workbench: catalog/preview plus host vpetpack validation.
+
+USB install is performed by the browser over Web Serial to the board; this
+server never opens a serial port or mutates a save.
+"""
 import argparse
+import base64
 from functools import lru_cache
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from io import BytesIO
@@ -11,7 +16,17 @@ from urllib.parse import urlsplit, parse_qs
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from scripts.content_definitions import load_definition
+from scripts.hub_link import HubLinkError, parse_reply
+from scripts.package_validation import PackageValidationError, build_signed_vpetpack, validate_vpetpack
 from core.content import PetDefinition, ROLES
+
+
+def parse_status_line(line):
+    """Translate one board serial line into a consult reply. Never opens a port."""
+    try:
+        return parse_reply(line)
+    except HubLinkError as exc:
+        raise ValueError(str(exc)) from exc
 
 
 def describe(definition):
@@ -26,6 +41,12 @@ def describe(definition):
 
 def catalog():
     return describe(load_definition())
+
+
+def pilot_vpetpack():
+    """Minimal signed installable pack (content.json only) for USB installer tests."""
+    content = json.dumps(load_definition().document, separators=(",", ":")).encode()
+    return build_signed_vpetpack({"content.json": content})
 
 
 def validate_payload(payload):
@@ -82,6 +103,8 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if url.path == '/api/catalog':
                 return self.reply(200, catalog())
+            if url.path == '/api/vpetpack/pilot':
+                return self.reply(200, pilot_vpetpack(), 'application/zip')
             if url.path == '/api/preview':
                 query = parse_qs(url.query)
                 return self.reply(200, preview(query.get('role', [''])[0],
@@ -103,17 +126,40 @@ class Handler(BaseHTTPRequestHandler):
         # Reject cross-origin requests; no filesystem or device writes exist here.
         if self.headers.get('Origin') not in (None, 'http://' + self.headers.get('Host', '')):
             return self.reply(403, {'error': 'Origen no permitido'})
-        if self.path not in ('/api/validate', '/api/creator/check', '/api/creator/export'):
+        if self.path not in ('/api/validate', '/api/creator/check', '/api/creator/export',
+                             '/api/hub/parse', '/api/vpetpack/validate'):
             return self.reply(404, {'error': 'No encontrado'})
         try:
             length = int(self.headers.get('Content-Length', '0'))
             from scripts.hub_creator import MAX_BODY, inspect_project, export_project
-            limit = 65536 if self.path == '/api/validate' else MAX_BODY
+            limit = 65536 if self.path in ('/api/validate', '/api/hub/parse') else MAX_BODY
+            if self.path == '/api/vpetpack/validate':
+                limit = 512 * 1024
             if not 0 < length <= limit:
                 return self.reply(413, {'error': f'Limite de solicitud: {limit} bytes'})
             raw = self.rfile.read(length)
             if self.path == '/api/validate':
                 return self.reply(200, validate_payload(raw))
+            if self.path == '/api/vpetpack/validate':
+                document = json.loads(raw)
+                if not isinstance(document, dict) or not isinstance(document.get('pack_b64'), str):
+                    raise ValueError('Se espera pack_b64 y capacidad fs')
+                pack = base64.b64decode(document['pack_b64'], validate=True)
+                report = validate_vpetpack(
+                    pack,
+                    fs_total=int(document['fs_total']),
+                    fs_used=int(document['fs_used']),
+                    previous_version_bytes=int(document.get('previous_version_bytes', 0)),
+                )
+                return self.reply(200, report)
+            if self.path == '/api/hub/parse':
+                document = json.loads(raw)
+                if not isinstance(document, dict) or not isinstance(document.get('line'), str):
+                    raise ValueError('Se espera {"line": "..."}')
+                parsed = parse_status_line(document['line'])
+                if parsed is None:
+                    return self.reply(200, {'ok': False, 'ignored': True})
+                return self.reply(200, parsed)
             def unique(pairs):
                 result = {}
                 for key, value in pairs:
@@ -125,7 +171,7 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == '/api/creator/check':
                 return self.reply(200, inspect_project(document))
             return self.reply(200, export_project(document), 'application/zip')
-        except (ValueError, RecursionError, UnicodeError) as exc:
+        except (ValueError, RecursionError, UnicodeError, json.JSONDecodeError, PackageValidationError) as exc:
             self.reply(400, {'error': str(exc) or 'JSON no valido'})
 
 

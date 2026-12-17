@@ -52,6 +52,32 @@ class CollectionSession:
         return sorted(b if a == self.parent_a else a for a, b in pairs
                       if self.parent_a in (a, b))
 
+    def inspectable_candidates(self):
+        occupied=range(len(self.collection.slots))
+        return [i for i in occupied if i!=self.parent_a]
+
+    def pair_reason(self, candidate):
+        from core.breeding import check_pair
+        if self.parent_a is None:
+            return "ADULT HP80 SAT60 ENERGY70 MOOD60"
+        first,second=self.collection.parent(self.parent_a),self.collection.parent(candidate)
+        for parent in (first,second):
+            if not parent.adult: return "ADULT STAGE REQUIRED"
+            if parent.health<80: return "HEALTH >=80"
+            if parent.hunger<60: return "SATIETY >=60"
+            if parent.energy<70: return "ENERGY >=70"
+            if parent.happiness<60: return "MOOD >=60"
+            if parent.injured or parent.dead: return "HEALTHY, NO INJURY"
+            if parent.asleep: return "WAKE VPET"
+            if parent.away: return "RETURN FROM EXPLORE"
+            if parent.paused: return "UNPAUSE VPET"
+            if parent.busy: return "FINISH CURRENT ACTION"
+            if parent.cooldown_remaining: return "BREEDING COOLDOWN"
+        if first.sex==second.sex: return "DIFFERENT SEX REQUIRED"
+        if first.line_id!=second.line_id: return "SAME LINE REQUIRED"
+        if not check_pair(first,second): return "CLOSE RELATIVES / INVALID FAMILY"
+        return "READY TO BREED"
+
     def choose_parents(self, first=None):
         self.page, self.parent_a, self.index = "pairs", first, 0
         candidates = self.candidates()
@@ -67,7 +93,13 @@ class CollectionSession:
     def input(self, command):
         self.index = min(self.index, len(self.choices()) - 1)
         if command == "next":
-            allowed = self.candidates() + [4] if self.page == "pairs" else list(range(len(self.choices())))
+            allowed = self.inspectable_candidates() if self.page == "pairs" else list(range(len(self.choices())))
+            if self.page == "pairs" and len(allowed) == 1:
+                self.index = allowed[0]
+                self.message = self.pair_reason(self.index) if self.parent_a is not None else ""
+                return True
+            if self.page == "pairs":
+                allowed.append(4)
             for _ in range(len(self.choices())):
                 self.index = (self.index + 1) % len(self.choices())
                 if self.index in allowed:
@@ -119,11 +151,18 @@ class CollectionSession:
         elif page == "pairs":
             if index == 4:
                 self.page, self.index = "list", 0
-            elif index in self.candidates() and self.parent_a is None:
+            elif index in self.inspectable_candidates() and self.parent_a is None:
                 self.parent_a = index
-            elif index in self.candidates():
-                self.pair = (self.parent_a, index)
-                self.page, self.index = "breed", 0
+                candidates=self.inspectable_candidates()
+                self.index=candidates[0] if candidates else 4
+                self.message=self.pair_reason(self.index) if candidates else "NO PARTNER SLOT"
+            elif index in self.inspectable_candidates():
+                reason=self.pair_reason(index)
+                if reason=="READY TO BREED":
+                    self.pair = (self.parent_a, index)
+                    self.page, self.index = "breed", 0
+                else:
+                    self.message=reason
         else:
             if index == 0:
                 self.page, self.index = "list", 0

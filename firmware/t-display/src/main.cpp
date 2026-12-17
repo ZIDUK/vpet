@@ -1,5 +1,6 @@
 #include <Arduino.h>
 #include <LittleFS.h>
+#include <esp_system.h>
 #include <cstring>
 #include <TFT_eSPI.h>
 
@@ -15,6 +16,8 @@
 #include "vpet/CollectionPanel.h"
 #include "vpet/LittleFsCollectionRepository.h"
 #include "vpet/LittleFsLearningRepository.h"
+#include "vpet/ContentInstallAdapter.h"
+#include "vpet/BatteryMonitor.h"
 
 namespace {
 TFT_eSPI display;
@@ -22,6 +25,7 @@ TFT_eSprite framebuffer(&display);
 TFT_eSprite staticScene(&display);
 vpet::AssetStore assets;
 vpet::BoardInput buttons;
+vpet::BatteryMonitor battery;
 vpet::Renderer renderer(display, framebuffer, staticScene, assets);
 vpet::Panels panels(display, framebuffer, assets, &staticScene);
 vpet::NvsKeyValueStore stateStore("vpet_state");
@@ -40,10 +44,41 @@ vpet::LearningRuntime learningRuntime(learningRepository);
 vpet::CollectionPanel collectionPanel(collectionStore, settingsStore, newProfile, collectionSeed, &framebuffer, &assets, &learningRuntime);
 vpet::BleService bluetooth;
 vpet::App app(renderer, panels, settingsStore, bluetooth, nullptr, &collectionPanel);
+vpet::ContentInstallAdapter contentInstall;
 vpet::AssetStatus startupAssets;
 bool readyReported = false;
 uint32_t lastRuntimeMs=0;
 uint32_t maxLoopUs=0;
+
+bool hubField(const char* line, const char* key, char* out, size_t outSize) {
+    const size_t keyLen = strlen(key);
+    for (const char* p = line; *p; ++p) {
+        if ((p == line || p[-1] == ' ') && strncmp(p, key, keyLen) == 0 && p[keyLen] == '=') {
+            p += keyLen + 1;
+            size_t n = 0;
+            while (p[n] && p[n] != ' ' && n + 1 < outSize) {
+                out[n] = p[n];
+                ++n;
+            }
+            out[n] = '\0';
+            return n > 0;
+        }
+    }
+    return false;
+}
+
+bool readSerialExact(uint8_t* dest, size_t len, uint32_t timeoutMs) {
+    const uint32_t start = millis();
+    size_t got = 0;
+    while (got < len) {
+        if (millis() - start > timeoutMs) return false;
+        const int available = Serial.available();
+        if (available <= 0) { delay(1); continue; }
+        const size_t n = Serial.readBytes(reinterpret_cast<char*>(dest + got), len - got);
+        got += n;
+    }
+    return got == len;
+}
 
 void reportRuntime(uint32_t nowMs) {
     if (!app.ready() || nowMs-lastRuntimeMs<10000) return;
@@ -127,6 +162,11 @@ void drawBootIntro(const vpet::AssetStatus& status) {
 
 void setup() {
     Serial.begin(115200);
+    battery.begin();
+    renderer.setBatteryLevel(battery.level());
+    const esp_reset_reason_t resetReason = esp_reset_reason();
+    Serial.printf("VPET_BOOT reset_reason=%u heap_free=%u heap_min=%u\n",
+                  static_cast<unsigned>(resetReason),ESP.getFreeHeap(),ESP.getMinFreeHeap());
     if (!profileRandom.begin()) {
         Serial.println("VPET_FATAL code=PROFILE_ENTROPY");
         while (true) delay(1000);
@@ -180,10 +220,9 @@ void setup() {
 }
 
 void serviceHubLink() {
-    // Consult only. STATUS reports capacity; STORAGE validates without cleanup.
-    // Every other HUB verb is refused
-    // so a browser cannot install a package or rewrite the save through USB.
-    static char line[48];
+    // STATUS/STORAGE consult; INSTALL writes only under /staging and /packages.
+    // BACKUP and other verbs stay refused. Collection/NVS save paths are untouched.
+    static char line[192];
     static uint8_t used = 0;
     static bool overflow = false;
     while (Serial.available() > 0) {
@@ -219,6 +258,49 @@ void serviceHubLink() {
                     valid?1U:0U,learningRepository.failureReason(),ESP.getFreeHeap(),ESP.getMaxAllocHeap(),
                     LittleFS.usedBytes(),LittleFS.totalBytes());
             }
+        } else if (strncmp(line, "HUB INSTALL BEGIN ", 18) == 0) {
+            if (!app.ready()) { Serial.println("HUB ERR code=BUSY"); continue; }
+            char id[41]{}, ver[21]{}, sha[65]{}, bytesField[16]{};
+            if (!hubField(line, "id", id, sizeof(id)) || !hubField(line, "ver", ver, sizeof(ver)) ||
+                !hubField(line, "bytes", bytesField, sizeof(bytesField)) ||
+                !hubField(line, "sha256", sha, sizeof(sha))) {
+                Serial.println("HUB ERR code=ARGS");
+                continue;
+            }
+            const uint32_t total = strtoul(bytesField, nullptr, 10);
+            if (!contentInstall.begin(id, ver, total, sha)) Serial.println("HUB ERR code=BEGIN");
+            else Serial.println("HUB OK install=begin session=1");
+        } else if (strncmp(line, "HUB INSTALL CHUNK ", 18) == 0) {
+            if (!app.ready()) { Serial.println("HUB ERR code=BUSY"); continue; }
+            char offField[16]{}, lenField[16]{}, sha[65]{};
+            if (!hubField(line, "off", offField, sizeof(offField)) ||
+                !hubField(line, "len", lenField, sizeof(lenField)) ||
+                !hubField(line, "sha256", sha, sizeof(sha))) {
+                Serial.println("HUB ERR code=ARGS");
+                continue;
+            }
+            const uint32_t offset = strtoul(offField, nullptr, 10);
+            const uint32_t length = strtoul(lenField, nullptr, 10);
+            if (!length || length > 4096) { Serial.println("HUB ERR code=SIZE"); continue; }
+            uint8_t buffer[4096];
+            if (!readSerialExact(buffer, length, 5000)) {
+                Serial.println("HUB ERR code=TIMEOUT");
+                continue;
+            }
+            if (!contentInstall.writeChunk(offset, buffer, length, sha)) {
+                Serial.println("HUB ERR code=CHUNK");
+            } else {
+                Serial.printf("HUB OK install=chunk offset=%u\n", offset);
+            }
+        } else if (strcmp(line, "HUB INSTALL COMMIT") == 0) {
+            if (!app.ready()) { Serial.println("HUB ERR code=BUSY"); continue; }
+            if (!contentInstall.commit()) Serial.println("HUB ERR code=COMMIT");
+            else Serial.printf("HUB OK install=activated id=%s version=%s\n",
+                contentInstall.session().packageId().c_str(),
+                contentInstall.session().version().c_str());
+        } else if (strcmp(line, "HUB INSTALL ABORT") == 0) {
+            contentInstall.abort();
+            Serial.println("HUB OK install=aborted");
         } else if (strncmp(line, "HUB ", 4) == 0) {
             Serial.println("HUB ERR code=UNSUPPORTED");
         }
@@ -233,6 +315,8 @@ void loop() {
         Serial.printf("VPET_INPUT event=%u\n", static_cast<unsigned>(event));
     }
     app.tick(millis(), event);
+    battery.tick(millis());
+    renderer.setBatteryLevel(battery.level());
     reportReady();
     const uint32_t loopUs=micros()-startedUs;
     if (loopUs>maxLoopUs) maxLoopUs=loopUs;

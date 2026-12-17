@@ -62,6 +62,13 @@ soportada: Proteina en Comida (+20, una vez por ciclo) o Tonico de Mochila (+25,
 si hay stock), ademas del sueno. No se edito NVS ni se concedieron recursos
 mediante comandos ocultos.
 
+Actualizacion informada por el usuario el 2026-10-29: "acaba de entrenar y no
+se congelo". Se registra como una observacion fisica favorable de entrenamiento
+con esta version, no como una medicion de latencia ni aceptacion de todos los
+recorridos. La medicion global fuera de objetivo permanece abierta. El usuario
+tambien solicita revisar los limites por ciclo de proteina y carne; ese cambio
+de balance se especifica por separado, sin atribuirlo a esta entrega.
+
 ## Historial De Fallos De Verificacion
 
 La primera regresion observo escrituras completas por accion antes del codec

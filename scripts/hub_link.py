@@ -1,4 +1,4 @@
-"""Host side of the consult-only USB link. No install and no save mutation."""
+"""Host side of the USB Hub link: STATUS consult + INSTALL verbs."""
 
 PROTOCOL = 1
 STATUS_FIELDS = (
@@ -10,15 +10,49 @@ class HubLinkError(ValueError):
     pass
 
 
+def format_install_begin(package_id, version, total_bytes, sha256):
+    return (
+        f"HUB INSTALL BEGIN id={package_id} ver={version} "
+        f"bytes={int(total_bytes)} sha256={sha256}\n"
+    )
+
+
+def format_install_chunk_header(offset, size, sha256):
+    return f"HUB INSTALL CHUNK off={int(offset)} len={int(size)} sha256={sha256}\n"
+
+
+def format_install_commit():
+    return "HUB INSTALL COMMIT\n"
+
+
+def format_install_abort():
+    return "HUB INSTALL ABORT\n"
+
+
 def parse_reply(line):
-    """Return a status dict, an error code, or None for unrelated board logs."""
+    """Return a status/install dict, an error code, or None for unrelated board logs."""
     text = line.strip()
     if text == 'HUB ERR' or text.startswith('HUB ERR '):
-        fields = _fields(text[len('HUB ERR '):])
+        fields = _fields(text[len('HUB ERR '):]) if text.startswith('HUB ERR ') else {}
         code = fields.get('code')
-        if not code:
+        if text == 'HUB ERR' or not code:
             raise HubLinkError('Respuesta de error sin codigo.')
         return {'ok': False, 'code': code}
+    if text.startswith('HUB OK '):
+        fields = _fields(text[len('HUB OK '):])
+        kind = fields.get('install')
+        if not kind:
+            raise HubLinkError('Respuesta OK sin install=')
+        result = {'ok': True, 'kind': 'install', 'install': kind}
+        if 'session' in fields:
+            result['session'] = int(fields['session'])
+        if 'offset' in fields:
+            result['offset'] = int(fields['offset'])
+        if 'id' in fields:
+            result['id'] = fields['id']
+        if 'version' in fields:
+            result['version'] = fields['version']
+        return result
     if not text.startswith('HUB STATUS '):
         return None
     fields = _fields(text[len('HUB STATUS '):])

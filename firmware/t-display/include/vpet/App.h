@@ -18,6 +18,7 @@
 #include "vpet/TrainingSession.h"
 #include "vpet/ExplorationSession.h"
 #include "vpet/CollectionPanel.h"
+#include "vpet/PreferenceReaction.h"
 #include "vpet/SaveTask.h"
 
 namespace vpet {
@@ -117,7 +118,11 @@ private:
     bool saveState();
     bool settleStorage();
     bool persistActive();
-    bool persistExperience(const RuntimeExperience* events, size_t count);
+    bool persistExperience(const RuntimeExperience* events, size_t count, uint32_t nowMs=0);
+    void considerPreferenceReaction(const PreferenceSummary& prior, const RuntimeExperience& event,
+                                    uint64_t receipt, uint32_t nowMs, bool committed);
+    bool preferenceReactionSuppressed(uint32_t nowMs);
+    void refreshPreferenceReaction(uint32_t nowMs);
     bool recoverRejectedExperience(const char* context);
     static int autoChoice(void* context, const practice::Fighter& fighter, int fallback);
     void activeChanged(uint32_t nowMs);
@@ -146,6 +151,9 @@ private:
         PetState snapshot;
         Settings settings;
         RuntimeExperience experience;
+        PreferenceSummary preferencePrior{};
+        uint64_t preferenceReceipt = 0;
+        bool preferenceArmed = false;
         bool collection = false, started = false, committed = false, settled = false;
         uint32_t durationMs = 0, stackFreeBytes = 0, heapMin = 0;
         uint32_t frames = 1, maxFrameGapMs = 0;
@@ -161,6 +169,7 @@ private:
     PetState pet_;
     Evolution evolution_;
     Motion motion_;
+    PreferenceReaction preferenceReaction_{};
     Navigation navigation_;
     ExplorationSession exploration_;
     ExplorationClock explorationClock_;

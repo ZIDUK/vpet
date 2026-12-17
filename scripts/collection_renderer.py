@@ -117,7 +117,7 @@ class _View:
     def detail(self):
         index, slot = self.session.target, self.slot(self.session.target)
         self.header(self.name(index))
-        self.pet(index, 8, 27, 76)
+        self.pet(index, 8, 28, 70)
         profile = PetProfile.decode(slot["pet"]["profile"])
         self.text(95, 30, "?" if slot["pet"]["species"] == "egg" else profile.sex, CYAN, TITLE)
         active = index == self.collection.active
@@ -132,12 +132,16 @@ class _View:
         icons = ("Load", "Heart", "Brain", "Back")
         labels = (("ACTIVA" if active else "ACTIVAR", "CRUZAR", "PREFERENCIAS", "VOLVER") if self.es else
                   ("ACTIVE" if active else "SELECT", "BREED", "PREFERENCES", "BACK"))
-        self.icon(icons[self.session.index % 4], 94, 82)
-        self.text(116, 85, labels[self.session.index % 4], CYAN, SMALL)
-        self.button(6, 80, 0, "Load", ("ACTIVA" if self.es else "ACTIVE") if active else ("ACTIVAR" if self.es else "SELECT"))
-        self.button(93, 44, 1, "Heart")
-        self.button(144, 44, 2, "Brain")
-        self.button(198, 36, 3, "Back")
+        action_count=5 if slot["pet"]["species"]=="egg" and index!=self.collection.active else 4
+        for action in range(action_count):
+            x,y=91,27+action*19
+            focused=self.session.index==action
+            self.draw.rectangle((x,y,x+142,y+16),fill=SELECTED if focused else SURFACE,
+                                outline=GOLD if focused else LINE)
+            label=("DESECHAR" if self.es else "DISCARD") if action==4 else labels[action]
+            self.icon("Back" if action==4 else icons[action],x+3,y+1,14)
+            self.text(x+21,y+3,label,GOLD if focused else INK,SMALL)
+        self.text(7,104,"REQUISITOS EN CRUZAR" if self.es else "REQUIREMENTS IN BREED",MUTED,SMALL)
 
     def parents(self, confirm=False):
         first, second = self.session.parent_a, self.session.index
@@ -145,19 +149,19 @@ class _View:
             first, second = self.session.pair or (None, None)
         elif first is None:
             first, second = (second if second < 4 else None), None
-        elif second == first or second not in self.session.candidates():
+        elif second == first or second not in self.session.inspectable_candidates():
             second = None
         title = ("CONFIRMAR CRUCE" if self.es else "CONFIRM BREED") if confirm else (
             ("ELIGE PAREJA" if self.es else "CHOOSE PARTNER") if self.session.parent_a is not None else
             ("ELIGE PRIMER VPET" if self.es else "CHOOSE FIRST VPET"))
         self.header(title)
-        for index, x, flip in ((first, 13, False), (second, 163, True)):
-            self.pet(index if index is not None else 4, x, 26, 64, flip)
+        for index, x, flip in ((first, 19, False), (second, 169, True)):
+            self.pet(index if index is not None else 4, x, 26, 52, flip)
             if index is not None:
-                self.text(x + 32, 94, self.name(index), font=SMALL, anchor="ma")
+                self.text(x + 26, 80, self.name(index), font=SMALL, anchor="ma")
         self.icon("Heart", 112, 40)
-        self.draw.line((88, 70, 103, 70), fill=LINE)
-        self.draw.line((137, 70, 152, 70), fill=LINE)
+        self.draw.line((77, 54, 103, 54), fill=LINE)
+        self.draw.line((137, 54, 163, 54), fill=LINE)
         if confirm:
             self.portrait("egg", 106, 66, 28)
             self.text(120, 95, "30m", CYAN, SMALL, "ma")
@@ -170,10 +174,16 @@ class _View:
                                     MINT if self.session.parent_a == i else LINE)
                 self.pet(i, x + 2, 111, 22, muted=i not in candidates and i != self.session.parent_a)
             self.button(198, 36, 4, "Back")
-            if not candidates:
-                self.text(120, 96, "SIN PAREJA APTA" if self.es else "NO ELIGIBLE PAIR", MUTED, SMALL, "ma")
+            reason=self.session.message
+            if not reason and self.session.parent_a is None:
+                reason="ADULTO HP80 SAT60 ENE70 HUM60" if self.es else "ADULT HP80 SAT60 ENERGY70 MOOD60"
+            if not reason and not candidates:
+                reason="SEXO OPUESTO, MISMA LINEA, SIN PARENTESCO" if self.es else "OPPOSITE SEX, SAME LINE, UNRELATED"
+            if reason:
+                self.text(120,96,reason,MUTED,SMALL,"ma")
 
     def preferences(self):
+        from core.preference_summary import preference_display_label, summarize_preference
         self.header("PREFERENCIAS" if self.es else "PREFERENCES")
         self.pet(self.session.target, 6, 30, 64)
         pet = self.collection.pet_at(self.session.target)
@@ -182,13 +192,14 @@ class _View:
                   ("Battle", ("GOLPE", "LLAMA", "GUARDIA", "RAFAGA", "INFERNO") if self.es else
                    ("STRIKE", "FLAME", "GUARD", "BURST", "INFERNO")),
                   ("Explore", ("PATIO", "JORNADA", "NOCHE") if self.es else ("YARD", "JOURNEY", "NIGHT")))
+        unavailable = "N/D" if self.es else "N/A"
         for domain, (icon, labels) in enumerate(groups):
             self.icon(icon, 80, 29 + domain * 25)
-            policy = pet._learning
-            known = policy is not None and any(policy.estimate(domain, 0, i).count or
-                                               policy.estimate(domain, 0, i).bias for i in range(len(labels)))
-            label = labels[policy.choose(domain, 0, (1 << len(labels)) - 1, 0)] if known else "---"
-            self.text(104, 33 + domain * 25, label, CYAN if known else MUTED)
+            summary = summarize_preference(getattr(pet, "_learning", None), domain, 0)
+            label = preference_display_label(
+                summary, labels, undetermined="---", unavailable=unavailable)
+            learned = summary.state == "learned"
+            self.text(104, 33 + domain * 25, label, CYAN if learned else MUTED)
         self.button(198, 36, 0, "Back")
 
     def dialog(self):

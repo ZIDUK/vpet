@@ -1,7 +1,10 @@
 # Coleccion, Experiencia Y Reproduccion
 
-Revision: 2026-10-25. Firmware cargado y arranque verificado; nuevos flujos
-pendientes de aceptacion fisica. Ver [diseno aprobado](superpowers/specs/2026-10-25-collection-learning-breeding-design.md)
+Revision: 2026-10-25 (coleccion/aprendizaje); actualizacion Preferences
+2026-10-31 ([SPEC-LIFE-PREF-001](superpowers/specs/2026-10-31-visible-personality.md)).
+Firmware de coleccion cargado y arranque verificado; LIFE-PREF implementado
+en codigo local sin flash atribuido a esa revision. Ver
+[diseno aprobado](superpowers/specs/2026-10-25-collection-learning-breeding-design.md)
 y [plan y evidencia](superpowers/plans/2026-10-25-collection-learning-breeding.md).
 Ver [registro de carga y limites](superpowers/plans/2026-10-25-collection-board-delivery.md).
 
@@ -15,10 +18,12 @@ No forma parte de los cuatro bytes de ADN estadistico ni se hereda; el ADN
 actual codifica seis stats y dos rasgos. Una futura herencia de sexo requiere
 un contrato genetico versionado, no reutilizar estos nibbles.
 
-Preferences resume la accion mejor puntuada por politica entre entrenamiento,
-combate y exploracion para el individuo que se consulta. `---` significa que
-no hay experiencia observada; no es un fallo ni una preferencia por defecto.
-Consultar preferencias no debe guardar ni modificar la mascota.
+Preferences muestra el resumen portable `summarize_preference` por dominio
+(entrenamiento/combate/exploracion, contexto 0): etiqueta de accion si
+`learned`, `---` si `undetermined`, `N/D`/`N/A` si `unavailable`. No usa el
+selector AUTO ni el sesgo heredado sin observaciones. Consultar preferencias
+no guarda ni modifica la mascota. Tras un commit durable de la accion
+preferida puede haber una reaccion transitoria <=1500 ms (no persistida).
 
 Los huevos ocupan una de cuatro plazas igual que los adultos. Aun no existe
 liberar/eliminar huevo: no seleccionar ni confirmar una accion de borrado que
@@ -48,11 +53,11 @@ retrato instalado de huevo, sin ampliar LittleFS ni reservar otro framebuffer.
 Los candidatos se comprueban al seleccionar, no en cada dibujo. No se cambian
 ADN, edades, costes ni requisitos de reproduccion.
 
-Preferencias en placa usa la politica activa residente. Para un individuo
-en reserva se muestran datos no disponibles, sin cargar otra politica ni
-atribuir preferencias inexistentes. El simulador puede consultar las politicas
-de los individuos inactivos. Guion: plazas -> ficha -> primer padre -> pareja
--> confirmar cruce; el huevo mostrado no predice sexo, aspecto ni ADN del hijo.
+Preferencias en placa usa la politica activa residente y el umbral learned
+(2 acciones × 3 obs × margen ≥5). Reserva: no disponible, sin atribuir datos
+de otro individuo. El simulador consulta politicas en memoria. Guion: plazas
+-> ficha -> primer padre -> pareja -> confirmar cruce; el huevo mostrado no
+predice sexo, aspecto ni ADN del hijo.
 La carga visual se autoriza expresamente tras la galeria; comprobar el estado
 real de carga y aceptacion en [estado del proyecto](project-status.md).
 

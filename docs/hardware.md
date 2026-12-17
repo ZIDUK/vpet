@@ -1,5 +1,8 @@
 # Referencia de hardware
 
+Para comparar esta placa de desarrollo con un producto de bolsillo integrado,
+consulta el [desglose documentado del Tamagotchi Uni](hardware-reference-tamagotchi-uni.md).
+
 ## Placa objetivo
 
 El dispositivo principal es la LILYGO TTGO T-Display clasica de 1.14 pulgadas,

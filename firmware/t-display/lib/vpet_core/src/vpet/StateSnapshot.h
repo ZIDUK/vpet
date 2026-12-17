@@ -163,7 +163,7 @@ inline bool decodeSnapshot(const std::string& record, SnapshotStore& snapshot) {
     }
     if (!std::getline(in, line) || line != "END") return false;
     if (std::getline(in, line)) return false;
-    snapshot = next;
+    snapshot = std::move(next);
     return true;
 }
 

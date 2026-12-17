@@ -381,16 +381,20 @@ def _render_cancel(build_dir, session, now_ms):
     frame = Image.new("RGB", (240, 135), INK)
     draw = ImageDraw.Draw(frame)
     draw.rectangle((0, 0, 239, 19), fill=HP)
-    text(draw, (26, 4),
-         tr(session.pet, "training.timed.cancel_title"), WHITE)
-    text(draw, (24, 24), tr(session.pet, "training.cancel.body"), MUTED, small=True)
-    # Two-option focus: SEGUIR (default) / DESCARTAR.
+    title = tr(session.pet, "training.cancel.title", session._reps_completed)
+    text(draw, (26, 4), title, WHITE)
+    draw.rectangle((8, 27, 231, 91), fill=PANEL)
+    text(draw, (17, 39),
+         tr(session.pet, "training.cancel.lost", session._reps_completed), WHITE)
+    text(draw, (17, 65), tr(session.pet, "training.cancel.no_charge"), GREEN,
+         small=True)
+    # Continue is the safe default; discard is visibly destructive.
     if session._focus == "follow":
-        _action_button(draw, 4, 115, tr(session.pet, "training.cancel.follow"), YELLOW)
-        _action_button(draw, 100, 115, tr(session.pet, "training.cancel.discard"), HP)
+        _cancel_button(draw, 8, tr(session.pet, "training.cancel.follow"), YELLOW)
+        _cancel_button(draw, 120, tr(session.pet, "training.cancel.discard"), HP)
     else:
-        _action_button(draw, 4, 115, tr(session.pet, "training.cancel.follow"), MUTED)
-        _action_button(draw, 100, 115, tr(session.pet, "training.cancel.discard"), YELLOW)
+        _cancel_button(draw, 8, tr(session.pet, "training.cancel.follow"), MUTED)
+        _cancel_button(draw, 120, tr(session.pet, "training.cancel.discard"), YELLOW)
     return frame
 
 
@@ -626,6 +630,11 @@ def _action_button(draw, x, y, label, color):
     """Render a small 90x18 inline button with the action label."""
     draw.rectangle((x, y, x + 89, y + 17), fill=INK, outline=color)
     text(draw, (x + 4, y + 3), label, color)
+
+
+def _cancel_button(draw, x, label, color):
+    draw.rectangle((x, 104, x + 111, 130), fill=PANEL, outline=color, width=2)
+    text(draw, (x + 8, 111), label, color)
 
 
 def _feedback_band(draw, pet, message, color=HP):

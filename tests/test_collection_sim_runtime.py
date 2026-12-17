@@ -27,7 +27,7 @@ def test_actual_simulator_creates_switches_and_hatches_a_confirmed_founder(tmp_p
     monkeypatch.setattr(sim.pygame.time, "get_ticks", lambda: frame[0] * 100)
     monkeypatch.setattr(sim.time, "monotonic", lambda: 100 + frame[0] / 10)
     monkeypatch.setattr(sim.pygame.time, "Clock", lambda: SimpleNamespace(tick=lambda _: None))
-    commands = list("n" * 8 + "a" + "n" * 9 + "a" + "na" + "na" + "na" + "naa" + "na")
+    commands = list("n" * 7 + "aa" + "na" + "na" + "na" + "naa" + "na")
     pending_release = [None]
 
     def events():

@@ -20,6 +20,7 @@ enum class PanelId : uint8_t {
     DateTime,
     Exploration,
     Collection,
+    PetMenu,
 };
 
 struct EvolutionNode {
@@ -37,6 +38,7 @@ public:
     static constexpr uint8_t kStatusPages = 4;
     static constexpr uint8_t kRestCount = 2;
     static constexpr uint8_t kEvolutionNodeCount = 5;
+    static constexpr uint8_t kPetMenuCount = 3;
 
     static bool evolutionNodeDark(uint8_t) { return false; }
     static uint8_t evolutionNodeStage(uint8_t index) {

@@ -5,10 +5,13 @@
 Opciones incorpora Coleccion: cuatro plazas totales con huevos incluidos,
 un individuo activo, mochila compartida y confirmaciones para migrar,
 crear fundador, activar mascota o cruzar padres aptos. No concede items.
-El simulador incluye Preferencias aprendidas por individuo y herencia
-conductual moderada. [Reglas y guion de video](collection-learning-breeding.md).
-El firmware tambien registra experiencias y usa AUTO aprendido despues de
-activar Coleccion; la consulta de Preferencias aun es solo del simulador.
+Preferencias aprendidas por individuo (placa y simulador) usan el resumen
+portable `learned` / `undetermined` / `unavailable`; herencia conductual
+moderada se conserva. Tras un commit durable de la accion preferida puede
+aparecer una reaccion breve ≤1500 ms (no en Home como texto; pendiente de
+aceptacion visual). [Reglas y guion](collection-learning-breeding.md).
+El firmware registra experiencias y usa AUTO aprendido despues de activar
+Coleccion.
 Esta ampliacion ya esta flasheada, con arranque, digests y BLE comprobados;
 la aceptacion visual y las sesiones prolongadas siguen pendientes. Ver
 [registro de entrega](superpowers/plans/2026-10-25-collection-board-delivery.md).
@@ -31,10 +34,10 @@ padre y luego la pareja elegible; ambos son visibles antes de confirmar.
 La bienvenida "Activar coleccion" reemplaza el termino tecnico "Migrar".
 En firmware la bienvenida abre una confirmacion predeterminada en Cancelar.
 No activar ni crear huevos solo para grabar un video sin explicar ese efecto.
-Preferencias en placa muestra la politica de la mascota activa; los individuos
-en reserva no cargan otra politica para esta consulta. El simulador conserva
-la consulta de todas las politicas. La carga y aceptacion visual se registran
-por separado en el estado del proyecto.
+Preferencias en placa lee la politica residente de la mascota activa; reserva
+muestra no disponible sin cargar otra politica. El simulador consulta la
+politica de cada individuo en memoria. La carga y aceptacion visual se
+registran por separado en el estado del proyecto.
 
 El [perfil individual F2a](individual-profile.md) ya implementado localmente
 guarda ID, sexo y padres desde huevo, y los conserva al evolucionar.

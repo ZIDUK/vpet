@@ -42,6 +42,7 @@ public:
     virtual bool saveExperience(const PetState& pet, const Settings& settings,
                                 const RuntimeExperience* events, size_t count);
     virtual int chooseAuto(const practice::Fighter& fighter, uint8_t learnedMask) const;
+    const LearningState* policy() const { return learning_ ? learning_->policy() : nullptr; }
     virtual bool advance(uint32_t elapsedMs, bool paused);
     // RAM only: feeding must not run a filesystem checkpoint before first draw.
     virtual bool accumulate(uint32_t elapsedMs, bool paused);
@@ -66,7 +67,7 @@ private:
     bool flush();
     bool migrate(PetState& pet, Settings& settings);
     bool founder(const PetState& pet, const Settings& settings);
-    bool eligible(const PetState& pet, size_t a, size_t b);
+    bool eligible(const PetState& pet, size_t a, size_t b, const char** reason=nullptr);
     bool breed(const PetState& pet, const Settings& settings);
     void error(const char* message, bool storage = false);
     void beginParents(const PetState& pet, uint8_t first=255);
@@ -88,6 +89,8 @@ private:
     Page page_ = Page::Migration;
     uint8_t cursor_ = 0, selected_ = 0, parentA_ = 255;
     uint8_t parentMask_ = 0, previewForm_ = 3;
+    const char* candidateReason_[4]{};
+    const char* selectedReason_ = nullptr;
     BlockReason blockReason_ = BlockReason::None;
     uint32_t pendingElapsed_ = 0;
     bool enabled_ = false, failed_ = false, changedActive_ = false;

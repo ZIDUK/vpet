@@ -1,5 +1,14 @@
 # vPet Hub
 
+Estado comprobado 2026-10-31: http://127.0.0.1:8765. El boton `Descargar paquete
+piloto` descarga `firemon-pilot.vpetpack` al PC, validado en Chromium desktop y
+movil. Contiene solo la definicion builtin; no crea otra mascota en Collection.
+La incorporacion de un individuo y nuevos assets siguen pendientes. La reserva
+de almacenamiento se conserva: en la placa conectada quedan 598016 bytes,
+insuficientes para la reserva de instalacion del 10%. La transferencia se
+rechaza con mensaje de espacio, sin borrar partida ni reducir el umbral.
+Ver [evidencia](superpowers/reviews/2026-10-31-battery-deployment.md).
+
 Primera entrega local aprobada: catalogo de la linea builtin, animaciones por
 etapa/accion e importacion de definiciones JSON internas F1. Sin cuentas ni tienda.
 
@@ -26,13 +35,15 @@ La validacion NO verifica arte adjunto, firma, autor/licencia, espacio disponibl
 ni integridad de un paquete distribuible. Una definicion valida no concede huevos
 ni items. Las vistas previas corresponden solo al contenido builtin preparado.
 
-Dispositivo informa soporte Web Serial sin abrir puertos. El boton Conectar
-sigue cerrado. El firmware nuevo entiende `HUB STATUS` y responde protocolo,
-heap, flash, espacio LittleFS y manifiesto; cualquier otro verbo `HUB`, incluido
-respaldo e instalacion, responde `HUB ERR code=UNSUPPORTED`. Esa build no esta
-cargada. Faltan el respaldo con consentimiento, almacenamiento, staging/rollback
-y verificacion de emisor. No hay progreso ficticio de instalacion.
-No se modifica la partida, el esquema NVS ni el inventario.
+Instalacion USB (2026-10-31, Tarea 2): validacion host de `vpetpack` v1 en
+`scripts/package_validation.py` (hashes, perfil, firma piloto, presupuesto
+staging+reserva). El Hub sirve `GET /api/vpetpack/pilot` y
+`POST /api/vpetpack/validate`; el navegador envia el ZIP por Web Serial con
+`HUB INSTALL BEGIN|CHUNK|COMMIT|ABORT`. El firmware escribe solo
+`/staging/pack.bin` y `/packages/<id>/<ver>/pack.bin` + `active.json`.
+No toca NVS, coleccion ni inventario. `HUB STATUS` sigue siendo consult-only
+de capacidad. `HUB BACKUP` y demas verbos siguen `UNSUPPORTED`.
+Activacion en placa fisica no queda certificada solo por las pruebas host.
 
 Archivos: scripts/hub_server.py (adaptador host), web/hub (cliente),
 tests/test_hub_server.py (contrato). No se cambia el motor portable.

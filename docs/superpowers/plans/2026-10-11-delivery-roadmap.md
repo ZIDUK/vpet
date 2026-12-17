@@ -1,5 +1,14 @@
 # Roadmap vigente de vPet
 
+## Propuestas Para Revision: 2026-10-31
+
+Ver [analisis y orden de las cuatro specs del manual Uni](../../tamagotchi-uni-opportunities.md).
+**SPEC-LIFE-PREF-001** aprobada e implementada en codigo local (aceptacion
+visual/fisica abierta). Siguen proposed: diario/insignias, paquetes/canjes y
+encuentros/regalos. Complementan este roadmap; no cierran pendientes de
+rendimiento, persistencia o hardware. Siguiente entrega recomendada:
+SPEC-LIFE-JOURNAL-001.
+
 ## Actualizacion 2026-10-25
 
 F1/F2 ya cargados el 2026-10-24; usuario confirma legibilidad de Status.

@@ -255,8 +255,8 @@ int main() {
     compactCareActions();
     compactTimerRecovery();
     assert(Navigation::kMenuCount == 9);
-    assert(option_menu::count == 11);
-    const uint8_t expected[] = {0,1,2,3,4,5,6,7,9,10,8};
+    assert(option_menu::count == 10);
+    const uint8_t expected[] = {0,1,2,3,4,5,6,7,9,8};
     Navigation navigation;
     navigation.setPanel(PanelId::Options);
     for (auto option : expected) {
@@ -281,12 +281,11 @@ int main() {
     app.begin(0); assert(app.ready()); assert(repository.durable.empty());
     uint32_t ms=0;
     auto key=[&](InputEvent e) { ms+=50; app.tick(ms,e); };
-    for(int i=0;i<8;++i) key(InputEvent::Next);
-    key(InputEvent::Action);
-    for(int i=0;i<9;++i) key(InputEvent::Next);
+    for(int i=0;i<7;++i) key(InputEvent::Next);
+    key(InputEvent::Action); // Pet menu replaces the direct Evolution shortcut.
     key(InputEvent::Action); assert(panel.page()==CollectionPanel::Page::Migration);
     key(InputEvent::Back); assert(repository.durable.empty());
-    key(InputEvent::Action); // Reopen Collection from its retained option.
+    key(InputEvent::Action); // Reopen Collection from the Pet menu.
     key(InputEvent::Action); // Confirmation defaults to Cancel.
     key(InputEvent::Next); key(InputEvent::Action);
     assert(panel.enabled() && panel.state().count()==2);
@@ -316,8 +315,10 @@ int main() {
         assert(panel.state().sequence==sequence && panel.state().slots[0].form==0);
     }
     // App's real pause/save path must write collection only after migration.
-    key(InputEvent::Back); // Options, collection selected.
-    for(int i=0;i<10;++i) key(InputEvent::Next); // Pause (9).
+    key(InputEvent::Back); // Pet menu.
+    key(InputEvent::Back); // Home, Pet menu icon selected.
+    key(InputEvent::Next); key(InputEvent::Action); // Open Options.
+    for(int i=0;i<option_menu::slot(option_menu::pause);++i) key(InputEvent::Next);
     key(InputEvent::Action);
     assert(live.writes==legacyWrites);
     PetState paused; Settings pausedSettings;
@@ -355,7 +356,7 @@ int main() {
     panel.open(); for(int i=0;i<5;++i) panel.input(InputEvent::Next,a,settings,{});
     panel.input(InputEvent::Action,a,settings,{}); // Choose first parent.
     panel.input(InputEvent::Action,a,settings,{});
-    panel.input(InputEvent::Next,a,settings,{}); panel.input(InputEvent::Action,a,settings,{});
+    panel.input(InputEvent::Action,a,settings,{}); // Partner is selected automatically.
     assert(panel.page()==CollectionPanel::Page::ConfirmBreed);
     confirm(panel,a,settings);
     assert(panel.state().count()==4 && panel.state().slots[0].cooldownMs==86400000);
@@ -492,27 +493,25 @@ int main() {
         App motionApp(motionRenderer,motionPanels,motionLegacy,motionBle,clockNow,&motionPanel);
         uint32_t now=0; motionApp.begin(now);
         auto input=[&](InputEvent event) { now+=50; motionApp.tick(now,event); };
-        for(int i=0;i<8;++i) input(InputEvent::Next);
+        for(int i=0;i<7;++i) input(InputEvent::Next);
         input(InputEvent::Action);
-        for(int i=0;i<9;++i) input(InputEvent::Next);
         input(InputEvent::Action); input(InputEvent::Action);
         input(InputEvent::Next); input(InputEvent::Action);
         assert(motionPanel.enabled());
         input(InputEvent::Next); input(InputEvent::Action); input(InputEvent::Action);
         input(InputEvent::Next); input(InputEvent::Action);
         assert(motionPanel.state().active==1 && motionApp.ready());
-        input(InputEvent::Back);
-        input(InputEvent::Next); input(InputEvent::Action); // Options -> Back -> Home.
+        input(InputEvent::Back); // Pet menu.
+        input(InputEvent::Back); // Home.
         const int pausedChanges=motionRenderer.frameChanges;
         for(int i=0;i<120;++i) input(InputEvent::None);
         assert(motionRenderer.frameChanges==pausedChanges);
-        input(InputEvent::Action); // Reopen Options, retaining the Home cursor.
-        for(int i=0;i<9;++i) input(InputEvent::Next); // Collection.
-        for(int i=0;i<10;++i) input(InputEvent::Next);
+        input(InputEvent::Next); input(InputEvent::Action); // Open Options.
+        for(int i=0;i<option_menu::slot(option_menu::pause);++i) input(InputEvent::Next);
         input(InputEvent::Action); // Pause Pet ON -> OFF, through App persistence.
         PetState resumed; Settings ignoredSettings;
         assert(motionStore.readPet(motionPanel.state(),1,resumed,ignoredSettings) && !resumed.cold());
-        input(InputEvent::Next); input(InputEvent::Next); input(InputEvent::Action); // Options -> Back -> Home.
+        input(InputEvent::Next); input(InputEvent::Action); // Options -> Back -> Home.
         const int changes=motionRenderer.frameChanges;
         for(int i=0;i<120;++i) input(InputEvent::None);
         assert(motionApp.ready() && motionRenderer.species==SpeciesId::Champion);

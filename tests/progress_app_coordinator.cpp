@@ -289,8 +289,7 @@ void sleepMaintenance() {
 
 void collectionWorker() {
     using namespace vpet;
-    Fixture f; f.menu(8);
-    for(int i=0;i<option_menu::slot(option_menu::collection);++i) f.key(InputEvent::Next);
+    Fixture f; f.menu(7);
     f.key(InputEvent::Action);
     assert(f.collection.page()==CollectionPanel::Page::List);
     f.key(InputEvent::Next); assert(!f.task.work); // Pure cursor navigation stays on main.

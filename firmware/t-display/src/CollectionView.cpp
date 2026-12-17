@@ -1,6 +1,7 @@
 #include "vpet/CollectionPanel.h"
 #include "vpet/AssetStore.h"
 #include "vpet/PetDefinition.h"
+#include "vpet/PreferenceSummary.h"
 #include <TFT_eSPI.h>
 #include <cstdio>
 
@@ -103,7 +104,7 @@ void CollectionPanel::draw(const char* language) {
     } else if (page_==Page::Detail) {
         const auto& slot=state_.slots[selected_]; const bool active=selected_==state_.active;
         const bool discardable=slot.form==static_cast<uint8_t>(SpeciesId::Egg) && !active;
-        portrait(selected_,8,27,76);
+        portrait(selected_,8,28,70);
         text(95,32,sexLabel(slot),cyan,2);
         text(115,34,active?(es?"ACTIVA":"ACTIVE"):(es?"RESERVA":"RESERVE"),active?mint:muted);
         const uint32_t duration=slot.form==3 && slot.incubationRequiredMs ?
@@ -116,22 +117,25 @@ void CollectionPanel::draw(const char* language) {
         const char* actionsEs[]={active?"ACTIVA":"ACTIVAR","CRUZAR","PREFERENCIAS","VOLVER"};
         const char* actionsEn[]={active?"ACTIVE":"SELECT","BREED","PREFERENCES","BACK"};
         const char* images[]={"load","heart","brain","back"};
-        if (cursor_==4 && discardable) {
-            icon("back",94,82); text(116,86,es?"DESECHAR":"DISCARD",cyan);
-        } else {
-            icon(images[cursor_%4],94,82); text(116,86,(es?actionsEs:actionsEn)[cursor_%4],cyan);
+        const uint8_t actionCount=discardable?5:4;
+        for (uint8_t action=0;action<actionCount;++action) {
+            const int y=27+action*19;
+            const bool focused=cursor_==action;
+            canvas_->fillRect(91,y,143,17,focused?selected:surface);
+            canvas_->drawRect(91,y,143,17,focused?gold:line);
+            icon(action==4?"back":images[action],94,y+1,14);
+            const char* label=action==4?(es?"DESECHAR":"DISCARD"):(es?actionsEs:actionsEn)[action];
+            text(112,y+4,label,focused?gold:ink);
         }
-        button(4,44,0,"load"); button(51,44,1,"heart"); button(98,44,2,"brain");
-        button(145,44,3,"back");
-        if (discardable) button(192,44,4,"back");
+        text(7,104,es?"REQUISITOS EN CRUZAR":"REQUIREMENTS IN BREED",muted);
     } else if (pairing) {
         const uint8_t first=parentA_==255?cursor_:parentA_;
         const uint8_t second=page_==Page::ConfirmBreed?selected_:
-            (parentA_!=255 && (parentMask_&(1u<<cursor_))?cursor_:255);
-        portrait(first,13,26,64); portrait(second,163,26,64,true);
-        if (first<4 && state_.slots[first].occupied) centered(45,96,name(state_.slots[first].form,es),ink);
-        if (second<4 && state_.slots[second].occupied) centered(195,96,name(state_.slots[second].form,es),ink);
-        icon("heart",112,40); canvas_->drawLine(88,70,103,70,line); canvas_->drawLine(137,70,152,70,line);
+            (parentA_!=255 && cursor_<4 && cursor_!=parentA_ && state_.slots[cursor_].occupied?cursor_:255);
+        portrait(first,19,26,52); portrait(second,169,26,52,true);
+        if (first<4 && state_.slots[first].occupied) centered(45,80,name(state_.slots[first].form,es),ink);
+        if (second<4 && state_.slots[second].occupied) centered(195,80,name(state_.slots[second].form,es),ink);
+        icon("heart",112,40,16); canvas_->drawLine(77,54,103,54,line); canvas_->drawLine(137,54,163,54,line);
         if (page_==Page::ConfirmBreed) {
             portraitForm(3,106,66,28); centered(120,96,"30m",cyan);
             button(6,108,0,"back",es?"CANCELAR":"CANCEL"); button(125,109,1,"save",es?"CRUZAR":"BREED");
@@ -142,32 +146,32 @@ void CollectionPanel::draw(const char* language) {
                 portrait(i,x+2,111,22,false,!(parentMask_&(1u<<i)) && parentA_!=i);
             }
             button(198,36,4,"back");
-            if (!parentMask_) centered(120,97,es?"SIN PAREJA APTA":"NO ELIGIBLE PAIR",muted);
+            const char* reason=selectedReason_?selectedReason_:
+                parentA_!=255 && cursor_<4 ? candidateReason_[cursor_] : nullptr;
+            if (reason) centered(120,96,reason,muted);
+            else if (!parentMask_ && parentA_==255) {
+                centered(120,94,es?"ADULTO HP80 SAC60 ENE70 HUM60":"ADULT HP80 SAT60 ENE70 MOOD60",muted);
+                centered(120,103,es?"SEXO OPUESTO, MISMA LINEA, SIN PARENTESCO":"OPPOSITE SEX, SAME LINE, UNRELATED",muted);
+            } else if (!parentMask_) centered(120,96,es?"NO HAY PAREJA APTA":"NO ELIGIBLE PAIR",muted);
         }
     } else if (page_==Page::Preferences) {
         portrait(selected_,6,30,64);
+        // Active slot uses the resident policy; reserve slots stay unavailable
+        // without loading another individual's bytes into the runtime.
         const auto* policy=learning_ && selected_==state_.active ? learning_->policy():nullptr;
         const char* images[]={"training","battle","explore"}; const uint8_t counts[]={6,5,3};
         const char* labelsEs[][6]={{"ATAQUE","DEFENSA","VELOCIDAD","VIDA","MP","MENTE"},
             {"GOLPE","LLAMA","GUARDIA","RAFAGA","INFERNO",""},{"PATIO","JORNADA","NOCHE","","",""}};
         const char* labelsEn[][6]={{"ATTACK","DEFENSE","SPEED","HP","MP","BRAIN"},
             {"STRIKE","FLAME","GUARD","BURST","INFERNO",""},{"YARD","JOURNEY","NIGHT","","",""}};
+        const char* unavailable=es?"N/D":"N/A";
         for (uint8_t domain=0;domain<3;++domain) {
-            bool known=false;
-            int choice=-1;
-            if (policy) {
-                int bestScore=-1000;
-                for (uint8_t a=0;a<counts[domain];++a) {
-                    const auto estimate=policy->estimate(domain,0,a);
-                    if (estimate.count || estimate.bias) {
-                        known=true;
-                        const int score=estimate.mean+estimate.bias;
-                        if (score>bestScore) { bestScore=score; choice=a; }
-                    }
-                }
-            }
+            const auto summary=summarizePreference(policy,domain,0);
+            const char* const* row=(es?labelsEs:labelsEn)[domain];
+            const char* label=preferenceDisplayLabel(summary,row,counts[domain],"---",unavailable);
+            const bool learned=summary.state==PreferenceSummary::State::Learned;
             icon(images[domain],80,29+domain*25);
-            text(104,34+domain*25,choice>=0?(es?labelsEs:labelsEn)[domain][choice]:"---",known?cyan:muted);
+            text(104,34+domain*25,label,learned?cyan:muted);
         }
         if (selected_!=state_.active) centered(120,102,es?"VPET EN RESERVA":"VPET IN RESERVE",muted);
         button(198,36,0,"back");
